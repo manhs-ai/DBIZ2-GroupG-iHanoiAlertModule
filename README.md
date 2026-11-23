@@ -25,7 +25,6 @@ Each lesson writes into its own folder. This is the target layout; move the file
 
 ```
 docs/
-  README.md             this file
   context/              Lesson 3      CVCA v3, Context Diagram v3 (.drawio)
   use-case/             Lesson 4      Use Case Diagram v3, Sequence Diagram v3,
                                       UC-01 Sequence Diagram (.drawio)
