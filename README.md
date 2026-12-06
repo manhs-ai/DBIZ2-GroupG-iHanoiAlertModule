@@ -32,18 +32,15 @@ Group G's Contibution Evaluation Form.docx   Team contribution table (administra
 
 tools/                                  Scripts only, not design documents
   verify_design_docs.py                 Checks IDs, links, guards and counts
-  generate_drawio.py (optional), update_workbook.py
+  generate_drawio.py, update_workbook.py
   build_traceability.py, build_parameter_register.py,
-  build_image_index.py                  (generate the files marked "generated")
-  drawio_to_text.py                     (optional; its output diagram-text/ is not part of this submission)
+  build_image_index.py, drawio_to_text.py   (generate the files marked "generated")
 
 docs/
   project/                              project-brief, assumptions, revision-log, uc-change-proposals, external-evidence
-  context/              Lesson 3      cvca.md, context-diagram.md (Mermaid, authoritative)
-                                      and the two editable .drawio files
-  use-case/             Lesson 4      use-case-diagram.md, SD-UC-01 to SD-UC-17 (Mermaid, one per UC),
-                                      legacy-orchestration-SQ-01-19.md, and the editable
-                                      Use Case and legacy Sequence .drawio files
+  context/              Lesson 3      CVCA v3, Context Diagram v3 (.drawio)
+  use-case/             Lesson 4      Use Case Diagram v3, SD-UC-01 to SD-UC-17, legacy aggregate sequence;
+                                      drawio/ holds the 17 per-UC sequence .drawio files
   function-list/        Lessons 5-6   FL-Cost Workshop Group G.xlsx
                                       (W0 to W5, Cash flow and NPV, Capital review)
                                       w7-deferred-scope-and-adapter-estimate.md (addendum)
@@ -55,6 +52,7 @@ docs/
       img/                            image-index.md (generated text description of every PNG)
         ENG/                          <Screen ID>-en.png (every state of the screen, English)
         VIE/                          <Screen ID>-vi.png (same states, Vietnamese)
+  diagram-text/         generated     Plain-text description of every .drawio file
 ```
 
 ## Read it in this order
@@ -76,7 +74,7 @@ docs/
 | 13 | L7-L8 | [Traceability matrix](docs/architecture/traceability-matrix.md) | One lookup from each FR to its UC, SD, AD, screens and tests; gaps listed at the end |
 | 14 | L7-L8 | [Parameter register](docs/architecture/parameter-register.md) | Every threshold, limit and timeout in one table, plus all D-xx and A-xx verbatim |
 | 15 | L5-L6 | [W7: deferred scope and adapter estimate](docs/function-list/w7-deferred-scope-and-adapter-estimate.md) | What FR-03-03 and FR-04-01 being deferred means, the estimate for OC-01/02 and its effect on capacity and NPV |
-| 16 | L8 | [Mockup image index](docs/external-design/screens/img/image-index.md) | Plain-text version of the 52 PNG mockups (frames, states, numbered components) |
+| 16 | all | [Diagram text](docs/diagram-text/README.md), [mockup image index](docs/external-design/screens/img/image-index.md) | Plain-text versions of the 21 `.drawio` files and of the 52 PNG mockups |
 
 ## How the files connect
 
@@ -114,19 +112,19 @@ Lane names come from the Context Diagram. There is one system lane, "iHanoi Aler
 | Script | What it does |
 | :---- | :---- |
 | `python3 tools/verify_design_docs.py` | Checks IDs, links, guards, counts and renders Mermaid when `mmdc` is installed |
-| `python3 tools/generate_drawio.py` | Optional. Regenerates the `.drawio` files from the Markdown. This submission ships only 4 of them (CVCA, Context, Use Case, legacy Sequence); the 17 per-UC files it can also write to `docs/use-case/drawio/` are not included |
-| `python3 tools/drawio_to_text.py` | Optional. Writes `docs/diagram-text/` from the `.drawio` files. That folder is not included: every diagram already exists as Mermaid text in the Markdown files |
+| `python3 tools/generate_drawio.py` | Regenerates the 21 `.drawio` files from the Markdown |
+| `python3 tools/drawio_to_text.py` | Writes `docs/diagram-text/` from the `.drawio` files |
 | `python3 tools/build_traceability.py` | Writes `docs/architecture/traceability-matrix.md` |
 | `python3 tools/build_parameter_register.py` | Writes `docs/architecture/parameter-register.md` |
 | `python3 tools/build_image_index.py` | Writes `docs/external-design/screens/img/image-index.md` |
 | `python3 tools/update_workbook.py` | Aligns the workbook with the Markdown (historical; the W7 sheet and the FR-02-03 text were added on 06/12/2026) |
 
-The three `build_*` files are generated: change the source file, then run the script, rather than editing them by hand.
+The three `build_*` files and `diagram-text/` are generated: change the source file, then run the script, rather than editing them by hand.
 
 ## Notation
 
 - Diagrams are Mermaid code blocks (Mermaid 11 or later). Activity diagrams are `flowchart` with one lane per subgraph. If a diagram does not render in your viewer, paste the block into [mermaid.live](https://mermaid.live). `python3 tools/verify_design_docs.py` renders all of them when `mmdc` is installed.
-- The Markdown/Mermaid text is the authoritative version of every diagram. Four editable reconstructed `.drawio` files are included (CVCA before/after, Context, Use Case, legacy Sequence); open them in diagrams.net. The 17 per-UC sequence diagrams exist only as Markdown (`SD-UC-xx.md`). The historical original drawing files were unavailable.
+- The current CVCA, Context, Use Case and Sequence diagrams have editable reconstructed `.drawio` files. Open them in diagrams.net. `tools/generate_drawio.py` regenerates all 21 files from the Markdown; the historical original files were unavailable.
 - Final nodes may have several incoming flows. Every other node with two or more incoming flows goes through an explicit merge `{" "}`. Every fork has a matching join.
 - Every value that the lecturer's material does not give is a labelled assumption A-xx in [assumptions](docs/project/assumptions.md), with its reason. Every behavioural choice is a D-xx in the [design baseline](docs/architecture/design-baseline.md). Changes that add, remove or merge a use case are only proposed, in [uc-change-proposals](docs/project/uc-change-proposals.md).
 
