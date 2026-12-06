@@ -1,6 +1,6 @@
-# Context diagram
+# Context diagram (file đc replace)
 
-> Lesson 3 · Source: `iHanoi_Alert_Context_Diagram_v3.drawio`, plus one entity and one flow (Hanoi Portal, Flow-11) added in these files because the sequence diagram, CVCA and FR-02-03 all depend on it. The drawing itself still needs the addition. The product is a black box, **iHanoi ALERT MODULE**, not the whole iHanoi platform.
+> Lesson 3 · Historical source name: `iHanoi_Alert_Context_Diagram_v3.drawio`. The [editable reconstructed diagram](iHanoi_Alert_Context_reconstructed.drawio) follows the current contract, including Hanoi Portal and Flow-11, which FR-02-03 requires. The product is a black box, **iHanoi ALERT MODULE**, not the whole iHanoi platform.
 
 ```mermaid
 flowchart LR
