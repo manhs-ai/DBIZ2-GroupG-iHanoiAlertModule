@@ -1,4 +1,4 @@
-# Context diagram (file đc replace)
+# Context diagram
 
 > Lesson 3 · Historical source name: `iHanoi_Alert_Context_Diagram_v3.drawio`. The [editable reconstructed diagram](iHanoi_Alert_Context_reconstructed.drawio) follows the current contract, including Hanoi Portal and Flow-11, which FR-02-03 requires. The product is a black box, **iHanoi ALERT MODULE**, not the whole iHanoi platform.
 
