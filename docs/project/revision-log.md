@@ -147,6 +147,7 @@ Five changes, made after a review against two criteria: design documents readabl
 | 3 | `__pycache__` deleted; the three scripts moved to `tools/` and their root paths fixed; text descriptions of the 21 `.drawio` files and of the 52 PNG mockups | `tools/`, `diagram-text/`, `screens/img/image-index.md` |
 | 4 | One parameter register: 40 curated values plus D-01 to D-32 and A-01 to A-23 copied verbatim | `architecture/parameter-register.md`, `tools/build_parameter_register.py` |
 | 5 | FR-03-03 and FR-04-01 documented as deliberate deferrals with the conditions to enable them; OC-01/02 adapters estimated with the W2 method (42.8 person-hours) and the capacity and NPV effect shown | `function-list/w7-deferred-scope-and-adapter-estimate.md`, workbook sheet `W2_Addendum_OC`, baseline section E, screen list, brief, W0, W2 |
+| 6 | `link-design.md` rewritten: columns Frames / States / Variant frames (the old "States" column was the frame count, which differs from section 4 of the specs); links to the image index and the matrix; lists the screens deliberately absent from Figma. `image-index.md` corrected to use the frame counts instead of "one frame per state" | `external-design/link-design.md`, `screens/img/image-index.md`, `tools/build_image_index.py` |
 
 Findings that need a team decision (not applied): with the HPC clients built by the team, Release 1 is 249.6 hours against a 240-hour capacity. FR-02-02 (UC-07) and UC-12 have no AT acceptance row; their AD path tables are the test basis for now.
 
