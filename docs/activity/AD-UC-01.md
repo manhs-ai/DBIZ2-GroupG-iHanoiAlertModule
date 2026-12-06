@@ -1,143 +1,237 @@
-# Activity Diagram: AD-UC-01 Submit Incident Report (description, photo/video, GPS)
+# Activity Diagram: AD-UC-01 Submit incident report
+
+> Generated from one flow model together with [SD-UC-01](../use-case/SD-UC-01.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-01` |
-| Use case | `UC-01 Submit Incident Report (description, photo/video, GPS)` |
+| Use case | `UC-01 Submit incident report` |
 | Feature | `F-01 Incident & Case Reporting` (W0 Table 2) |
 | Priority | Must (W4 R1; W1 initial Must; FR-01-01) |
 | Primary actor | Citizens & Community Users (ACT-E1) |
 | Owner | Owner A (Lê Minh Anh) |
-| Lanes | Citizens & Community Users · iHanoi Alert Module (ONE lane). No external lane: classification, routing and the AI Service sit behind the call to UC-08 |
-| Inputs (L3-L5) | Context Diagram v3 (ENT-CIT, Flow-03, Flow-04) · Use Case Diagram v3 (Citizens to UC-01; UC-01 includes UC-02 and UC-07) · Sequence: `SD-UC-01` (basic flow and SQ-01 to SQ-19) · Architecture/ADR: ADR-001, ADR-003 · W1 rows FR-01-01, FR-02-01, FR-02-02, FR-02-03 · W4 |
-| Trigger | WHEN a citizen submits an incident report with description, photo/video and GPS location |
-| Preconditions | The citizen is signed in to iHanoi (identity comes from the core iHanoi platform, EIF Citizen Account Directory) |
-| Success end state | The report is stored with status Submitted, a confirmation with alertId and status reaches the citizen, and classification and routing have been started |
-| Failure end state(s) | (a) Invalid or incomplete report: nothing stored, the citizen receives a validation error. (b) Duplicate found: no new record is created and the citizen is shown the existing alertId (FR-02-01) |
-| FRs covered | `FR-01-01`. Shared, cited as call steps: `FR-02-01` (UC-02), `FR-02-02` (UC-07), `FR-02-03` (UC-08) |
+| Lanes | Citizens (ACT-E1) · iHanoi Alert Module |
+| Inputs | Context Diagram v3 (ENT-CIT, Flow-03, Flow-04) · Use Case Diagram v3 (Citizens to UC-01; UC-01 includes UC-02 and UC-07) · Sequence: `SD-UC-01` (basic flow and SQ-01 to SQ-19) · Architecture/ADR: ADR-001, ADR-003 · W1 rows FR-01-01, FR-02-01, FR-02-02, FR-02-03 · W4 |
+| Trigger | A signed-in citizen taps Send report on S-F01-01 with a description, a location and optional media |
+| Preconditions | The citizen holds a valid iHanoi session. The device is online or the form is kept locally (D-07) |
+| Success end state | One report exists with status Submitted and a creation audit event. The citizen receives the alert ID. UC-08 is queued |
+| Failure end state(s) | No record is created on invalid input, rejected media, missing location or storage failure; entered data is kept ; A replayed key or a likely duplicate returns the existing ID and creates no record |
+| FRs covered | `FR-01-01`, `FR-02-01` · system requirement SYS-01, SYS-02 |
 | Business rules applied | BR-03 duplicate rule (flag instead of creating a new record, FR-02-01); BR-09 a new report is saved as Submitted |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Manhs |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph CIT["Citizens & Community Users"]
-    start1(( ))
-    a1("Submit incident report (description, photo/video, GPS)")
-    a2("Receive validation error")
-    a3("Receive duplicate notice with existing alertId")
-    a4("Receive confirmation (alertId, status)")
+  subgraph L0["Citizens (ACT-E1)"]
+    start(( ))
+    a1["Enter description, location and optional media, then tap Send report"]
+    a3["Ask the citizen to drag the pin on the map"]
+    a5["Keep Send disabled and show the location error"]
+    e6(["Outcome: No request sent, form kept"])
+    a8["Reject the file before upload with a field error"]
+    e9(["Outcome: No request sent, form kept"])
+    a11["Keep the form on the device and show Retry"]
+    e12(["Outcome: Form kept on device, nothing assumed saved"])
   end
-  subgraph SYS["iHanoi Alert Module"]
-    s1("Validate report content (FR-01-01)")
-    d1{"Report valid?"}
-    s2("Reject report and save nothing (FR-01-01)")
-    s3("Run duplicate check (UC-02) (FR-02-01)")
-    d2{"Duplicate found?"}
-    s4("Return duplicate notice with existing alertId, create no new record (FR-02-01)")
-    s5("Save incident report (FR-01-01)")
-    o1[/"Incident Report [Submitted]"/]
-    fk1[" "]
-    s7("Return confirmation with alertId and status (FR-01-01)")
-    s6("Classify and route report (UC-08, which calls UC-07) (FR-02-03)")
-    jn1[" "]
-    stop1((( )))
-    stop2((( )))
-    stop3((( )))
+  subgraph L1["iHanoi Alert Module"]
+    d2{"GPS permission denied and the citizen places the pin by hand?"}
+    d4{"no GPS fix and no pin, so the location is empty?"}
+    d7{"media is not JPEG, PNG or MP4, is over 10 MB, over 50 MB or 30 s for video, or more than 3 files?"}
+    d10{"network lost before the acknowledgement arrives?"}
+    a13["POST /alerts with bearer token and idempotency key"]
+    d14{"bearer token missing, invalid or expired?"}
+    a15["401 with no case data"]
+    e16(["Outcome: Request rejected, no record"])
+    a17["Forward the request with scope, active role and correlation ID"]
+    d18{"description empty after trim, or over 1,000 characters, or additional details over 500 characters?"}
+    a19["422 with field errors"]
+    e20(["Outcome: Rejected, no record"])
+    d21{"idempotency key already used by a stored report?"}
+    a22["200 with the original alert ID"]
+    e23(["Outcome: Original ID returned, no new record"])
+    a24["Call UC-02 duplicate check"]
+    d25{"UC-02 result?"}
+    a26["200 with the existing alert ID, no new record"]
+    e27(["Outcome: Duplicate notice, no new record"])
+    a28["503 retryable, nothing saved"]
+    e29(["Outcome: Submission held for retry, no record"])
+    a30["Treat the report as unique"]
+    a31["Save report as Submitted with its creation audit event in one transaction"]
+    d32{"Save result?"}
+    a33["Error, transaction rolled back"]
+    a34["503 retryable, nothing saved"]
+    e35(["Outcome: No record, entered data kept"])
+    a36["New alert ID"]
+    a37["201 with alert ID and status Submitted"]
+    a38["Queue UC-08 routing job with the alert ID"]
+    e39(["Outcome: Report stored as Submitted, ID returned, routing queued"])
   end
-  start1 --> a1 --> s1 --> d1
-  d1 -->|"[invalid or incomplete]"| s2 --> a2 --> stop2
-  d1 -->|"[valid]"| s3 --> d2
-  d2 -->|"[duplicate found]"| s4 --> a3 --> stop3
-  d2 -->|"[no duplicate]"| s5 --> o1 --> fk1
-  fk1 --> s7 --> a4 --> jn1
-  fk1 --> s6 --> jn1
-  jn1 --> stop1
-  classDef bar fill:#333,stroke:#333
-  class fk1,jn1 bar
+  start --> a1
+  a1 --> d2
+  d2 -->|"GPS permission denied and the citizen places the pin by hand"| a3
+  a3 --> d4
+  d2 -->|"otherwise"| d4
+  d4 -->|"no GPS fix and no pin, so the location is empty"| a5
+  a5 --> e6
+  d4 -->|"otherwise"| d7
+  d7 -->|"media is not JPEG, PNG or MP4, is over 10 MB, over 50 MB or 30 s for video, or more than 3 files"| a8
+  a8 --> e9
+  d7 -->|"otherwise"| d10
+  d10 -->|"network lost before the acknowledgement arrives"| a11
+  a11 --> e12
+  d10 -->|"otherwise"| a13
+  a13 --> d14
+  d14 -->|"bearer token missing, invalid or expired"| a15
+  a15 --> e16
+  d14 -->|"otherwise"| a17
+  a17 --> d18
+  d18 -->|"description empty after trim, or over 1,000 characters, or additional details over 500 characters"| a19
+  a19 --> e20
+  d18 -->|"otherwise"| d21
+  d21 -->|"idempotency key already used by a stored report"| a22
+  a22 --> e23
+  d21 -->|"otherwise"| a24
+  a24 --> d25
+  d25 -->|"likely duplicate within 100 m, 24 h and similarity 0.85 or more"| a26
+  a26 --> e27
+  d25 -->|"matching unavailable so uniqueness cannot be assumed"| a28
+  a28 --> e29
+  d25 -->|"no candidate qualifies so the report is unique"| a30
+  a30 --> a31
+  a31 --> d32
+  d32 -->|"database write fails"| a33
+  a33 --> a34
+  a34 --> e35
+  d32 -->|"saved"| a36
+  a36 --> a37
+  a37 --> a38
+  a38 --> e39
+  classDef final stroke-width:3px
+  class e6,e9,e12,e16,e20,e23,e27,e29,e35,e39 final
 ```
 
-Reading notes:
+Main flow (all decisions take their main branch):
 
-- `stop1` is the success end, `stop2` means "nothing stored" (validation error) and `stop3` means "duplicate: no new record". Final nodes may have several incoming flows.
-- The fork after saving lets the confirmation reach the citizen while classification and routing run. FR-01-01 requires only "create the report and return a confirmation". `SD-UC-01` shows the response (SQ-17 to SQ-19) in parallel with SQ-08 to SQ-16, so the citizen does not wait for human review (UC-17).
-- UC-02 and UC-08 are call steps, not copies of their flows. UC-08 calls UC-07, so classification runs once. The Use Case Diagram has the includes UC-01 to UC-02 and UC-01 to UC-07 but no line from UC-01 to UC-08; the drawing needs that line.
-- The duplicate rule is FR-02-01: a likely duplicate is flagged, no new record is created, and the citizen is shown the existing alertId. There is no confirm or cancel step.
-- The first status is Submitted. Setting the first status is not a state change, so no audit entry is written here; audit entries start with the first transition (AD-UC-15).
+1. Enter description, location and optional media, then tap Send report
+2. POST /alerts with bearer token and idempotency key
+3. Forward the request with scope, active role and correlation ID
+4. Call UC-02 duplicate check
+5. Treat the report as unique
+6. Save report as Submitted with its creation audit event in one transaction
+7. New alert ID
+8. 201 with alert ID and status Submitted
+9. Queue UC-08 routing job with the alert ID
+10. Outcome: Report stored as Submitted, ID returned, routing queued
 
 ## 2. Node trace
 
-| Node | Kind | Text | Traces to |
-| :---- | :---- | :---- | :---- |
-| s1 | Action | Validate report content | FR-01-01 (BE row: "validate submission and persist") |
-| d1 | Decision | Report valid? | FR-01-01; field rules in open question 1 |
-| s2 | Action | Reject report and save nothing | FR-01-01 |
-| s3 | Action (call) | Run duplicate check (UC-02) | FR-02-01 (SQ-04) |
-| d2 | Decision | Duplicate found? | FR-02-01 (SQ-04, alt [duplicate found]) |
-| s4 | Action | Return duplicate notice with existing alertId, create no new record | FR-02-01 (SQ-05, SQ-06) |
-| s5 | Action | Save incident report | FR-01-01 (SQ-07) |
-| o1 | Object | Incident Report [Submitted] | FR-01-01-BE; status list in FR-01-02 |
-| fk1, jn1 | Fork, join | Confirmation and classification/routing run without required order | FR-01-01 (create and confirm only) |
-| s7 | Action | Return confirmation with alertId and status | FR-01-01 (SQ-17 to SQ-19) |
-| s6 | Action (call) | Classify and route report (UC-08, which calls UC-07) | FR-02-03, FR-02-02 (SQ-08 to SQ-16) |
-| a1 to a4 | Actor actions (citizen lane) | Submit; receive validation error; receive duplicate notice; receive confirmation | UC-01 (SQ-01, SQ-06, SQ-19), no FR ID needed |
+| Node | Kind | Lane | Text | Traces to |
+| :---- | :---- | :---- | :---- | :---- |
+| a1 | action | Citizens (ACT-E1) | Enter description, location and optional media, then tap Send report | FR-01-01, FR-02-01 |
+| d2 | decision | iHanoi Alert Module | GPS permission denied and the citizen places the pin by hand? | D-07 |
+| a3 | action | Citizens (ACT-E1) | Ask the citizen to drag the pin on the map | FR-01-01, FR-02-01 |
+| d4 | decision | iHanoi Alert Module | no GPS fix and no pin, so the location is empty? | D-07 |
+| a5 | action | Citizens (ACT-E1) | Keep Send disabled and show the location error | FR-01-01, FR-02-01 |
+| e6 | end | Citizens (ACT-E1) | Outcome: No request sent, form kept | SYS-01, SYS-02 |
+| d7 | decision | iHanoi Alert Module | media is not JPEG, PNG or MP4, is over 10 MB, over 50 MB or 30 s for video, or more than 3 files? | D-06 |
+| a8 | action | Citizens (ACT-E1) | Reject the file before upload with a field error | FR-01-01, FR-02-01 |
+| e9 | end | Citizens (ACT-E1) | Outcome: No request sent, form kept | SYS-01, SYS-02 |
+| d10 | decision | iHanoi Alert Module | network lost before the acknowledgement arrives? | D-07, A-02 |
+| a11 | action | Citizens (ACT-E1) | Keep the form on the device and show Retry | FR-01-01, FR-02-01 |
+| e12 | end | Citizens (ACT-E1) | Outcome: Form kept on device, nothing assumed saved | SYS-01, SYS-02 |
+| a13 | action | iHanoi Alert Module | POST /alerts with bearer token and idempotency key | FR-01-01, FR-02-01 |
+| d14 | decision | iHanoi Alert Module | bearer token missing, invalid or expired? | D-21, D-22 |
+| a15 | action | iHanoi Alert Module | 401 with no case data | FR-01-01, FR-02-01 |
+| e16 | end | iHanoi Alert Module | Outcome: Request rejected, no record | SYS-01, SYS-02 |
+| a17 | action | iHanoi Alert Module | Forward the request with scope, active role and correlation ID | FR-01-01, FR-02-01 |
+| d18 | decision | iHanoi Alert Module | description empty after trim, or over 1,000 characters, or additional details over 500 characters? | D-06 |
+| a19 | action | iHanoi Alert Module | 422 with field errors | FR-01-01, FR-02-01 |
+| e20 | end | iHanoi Alert Module | Outcome: Rejected, no record | SYS-01, SYS-02 |
+| d21 | decision | iHanoi Alert Module | idempotency key already used by a stored report? | D-08, A-04 |
+| a22 | action | iHanoi Alert Module | 200 with the original alert ID | FR-01-01, FR-02-01 |
+| e23 | end | iHanoi Alert Module | Outcome: Original ID returned, no new record | SYS-01, SYS-02 |
+| a24 | action | iHanoi Alert Module | Call UC-02 duplicate check | FR-02-01 |
+| d25 | decision | iHanoi Alert Module | UC-02 result? | D-08, A-01 |
+| a26 | action | iHanoi Alert Module | 200 with the existing alert ID, no new record | FR-01-01, FR-02-01 |
+| e27 | end | iHanoi Alert Module | Outcome: Duplicate notice, no new record | SYS-01, SYS-02 |
+| a28 | action | iHanoi Alert Module | 503 retryable, nothing saved | FR-01-01, FR-02-01 |
+| e29 | end | iHanoi Alert Module | Outcome: Submission held for retry, no record | SYS-01, SYS-02 |
+| a30 | action | iHanoi Alert Module | Treat the report as unique | FR-01-01, FR-02-01 |
+| a31 | action | iHanoi Alert Module | Save report as Submitted with its creation audit event in one transaction | FR-01-01, FR-04-03 |
+| d32 | decision | iHanoi Alert Module | Save result? | ST-03 |
+| a33 | action | iHanoi Alert Module | Error, transaction rolled back | FR-01-01, FR-02-01 |
+| a34 | action | iHanoi Alert Module | 503 retryable, nothing saved | FR-01-01, FR-02-01 |
+| e35 | end | iHanoi Alert Module | Outcome: No record, entered data kept | SYS-01, SYS-02 |
+| a36 | action | iHanoi Alert Module | New alert ID | FR-01-01, FR-02-01 |
+| a37 | action | iHanoi Alert Module | 201 with alert ID and status Submitted | FR-01-01, FR-02-01 |
+| a38 | action | iHanoi Alert Module | Queue UC-08 routing job with the alert ID | FR-02-03 |
+| e39 | end | iHanoi Alert Module | Outcome: Report stored as Submitted, ID returned, routing queued | SYS-01, SYS-02 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-Ids and coordinates are test data, not real people.
+Every use case has one main path, alternative paths and exception paths. This diagram has 2 main, 3 alternative and 7 exception guards. The example column gives the boundary value to test.
 
-| Branch | Given | When | Then |
-| :---- | :---- | :---- | :---- |
-| d1 [valid] | Citizen C1 signed in; description "Broken manhole cover", 1 JPEG (2 MB), GPS 21.0136, 105.8014 | C1 submits | Report passes validation and goes to the duplicate check |
-| d1 [invalid or incomplete] | C1 signed in; description empty, GPS 21.0136, 105.8014 | C1 submits | Report rejected, nothing stored, no alertId; C1 receives a validation error |
-| d2 [duplicate found] | Report A-1001 (Submitted) at 21.0136, 105.8014, created 09:00 | Citizen C2 submits at 09:40 at 21.0137, 105.8015 (about 15 m away) | Duplicate notice with alertId A-1001 reaches C2; no new record; activity ends |
-| d2 [no duplicate] | Nearest existing report is 3 km away | C1 submits at 09:40 | Report saved with status Submitted; alertId A-1002 returned |
-| fk1 (parallel) | Report saved as A-1002, status Submitted | The fork runs | C1 receives alertId A-1002 and status Submitted while classification and routing are still running; the join waits for both branches |
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Alternative | GPS permission denied and the citizen places the pin by hand | No GPS permission, pin placed on the map | continues with the next step | D-07 |
+| Exception | no GPS fix and no pin, so the location is empty | Location empty | No request sent, form kept | D-07 |
+| Exception | media is not JPEG, PNG or MP4, is over 10 MB, over 50 MB or 30 s for video, or more than 3 files | 4 files, or a 10.1 MB photo, or a 31 s video | No request sent, form kept | D-06 |
+| Exception | network lost before the acknowledgement arrives | Request sent, no response within 10 s | Form kept on device, nothing assumed saved | D-07, A-02 |
+| Exception | bearer token missing, invalid or expired | Token expired one second ago | Request rejected, no record | D-21, D-22 |
+| Exception | description empty after trim, or over 1,000 characters, or additional details over 500 characters | Description of 0, 1,000 or 1,001 characters | Rejected, no record | D-06 |
+| Alternative | idempotency key already used by a stored report | Same key replayed within 24 h | Original ID returned, no new record | D-08, A-04 |
+| Alternative | likely duplicate within 100 m, 24 h and similarity 0.85 or more | Candidate at exactly 100 m, 24 h, similarity 0.85 | Duplicate notice, no new record | D-08 |
+| Exception | matching unavailable so uniqueness cannot be assumed | Match query fails or exceeds 3 s | Submission held for retry, no record | D-08, A-01 |
+| Main | no candidate qualifies so the report is unique | Candidate at 101 m, or 24 h 1 min, or similarity 0.84 | continues with the next step | D-08 |
+| Exception | database write fails | Write error or commit timeout | No record, entered data kept | ST-03 |
+| Main | saved | One row and one audit event | continues with the next step | ST-03 |
 
 ## 4. Object states used
 
-| Object | States in this diagram | Full state list (all diagrams) |
-| :---- | :---- | :---- |
-| Incident Report | Submitted (set by s5) | Submitted, Routed, In Progress, Resolved (W1 FR-01-02); proposed fifth status "Handed to Police" (AD-UC-06) |
+Report: none (rejected) or Submitted (saved). The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-| Actor action | Screen ID |
-| :---- | :---- |
-| Submit incident report | Form "submit incident report" (W1 FR-01-01-FE); ID not assigned yet |
-| Receive validation error, duplicate notice, confirmation | Same screen or result view (W1 FR-01-01-FE); ID not assigned yet |
-
-## 6. Open questions and decisions
-
-| # | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | [NEEDS CLARIFICATION: which fields are mandatory? The EARS text lists description, photo/video and GPS location] | No | Description and GPS location are mandatory; photo/video is accepted but optional (the duplicate check needs a location, FR-02-02 classifies from the description) |
-| 2 | [NEEDS CLARIFICATION: can a citizen who receives a duplicate notice follow the existing report?] | No | No: the notice gives the existing alertId only; status tracking is owner-only (AD-UC-03 open question 1) |
-
-Decisions (basis in the project files):
-
-| # | Decision | Basis |
+| Screen | What the user sees | Guard |
 | :---- | :---- | :---- |
-| 1 | Confirmation does not wait for classification and routing (fork fk1, join jn1) | FR-01-01 requires only create and confirm; UC-17 human review can take long; `SD-UC-01` sends SQ-17 to SQ-19 in parallel |
-| 2 | Status after saving is Submitted | W1 FR-01-02 status list; BR-09 |
-| 3 | A duplicate creates no record and the citizen gets no confirm/cancel choice | FR-02-01 as written in W1; BR-03 |
-| 4 | UC-01 calls UC-08 once; classification (UC-07) runs inside UC-08 | Use Case Diagram: UC-08 includes UC-07 |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Location permission modal, then manual pin | GPS permission denied and the citizen places the pin by hand |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Send button disabled, inline location error | no GPS fix and no pin, so the location is empty |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Field error under the media picker | media is not JPEG, PNG or MP4, is over 10 MB, over 50 MB or 30 s for video, or more than 3 files |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Banner Could not send, report kept on this screen, Retry | network lost before the acknowledgement arrives |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Blocked message, sign in again | bearer token missing, invalid or expired |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Field error under the description | description empty after trim, or over 1,000 characters, or additional details over 500 characters |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Same confirmation as the first send | idempotency key already used by a stored report |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Duplicate notice with the existing alert ID | likely duplicate within 100 m, 24 h and similarity 0.85 or more |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Banner Could not send, Try again | matching unavailable so uniqueness cannot be assumed |
+| [S-F01-01](../external-design/screens/screen-spec-S-F01-01.md) | Banner Could not send, report kept on this screen | database write fails |
+
+## 6. Decisions and assumptions applied
+
+| ID | Rule |
+| :---- | :---- |
+| D-06 | Incident requires description 1–1,000 characters after trim and a location pin |
+| D-07 | If GPS permission is denied, the citizen may place a pin manually |
+| D-08 | A likely duplicate is an incident within 100 m and 24 h with normalised description similarity ≥0.85 |
+| D-21 | API v1 surface: `POST /alerts`, `GET /alerts`, `GET /alerts/{id}`, `POST /missing-cases`, `POST /missing-cases/{id}/sightings`, `PATCH /cases/{id}/status`, `GET /review-queue`, `POST /review-queue/{id}/decisions`, `GET /cases/{id}/audit`, `GET /sla`, and partner-only `GET /integrations/v1/events` |
+| D-22 | Authentication failure returns 401, insufficient scope 403, stale version 409, invalid input 422, rate limit 429 and transient upstream failure 503 |
+| A-02 (assumption) | Client request timeout is 10 s for app-to-gateway calls. Longest single wait the baseline already accepts (AI timeout 10 s in D-09). Beyond it the app shows Retry instead of a spinner. |
+| A-04 (assumption) | Idempotency keys are kept for 24 h. Equal to the duplicate window of D-08, so key replay and similarity matching cover the same period. |
+| A-01 (assumption) | Duplicate-matching call limit is 3 s. Shorter than the 10 s client wait (A-02) and inside the 3 s submit-acknowledgement target of D-32, so a held submission still answers in time. |
+| ST-03 | A state change and its audit entry commit in one transaction |
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | Pass (d1: 2 guards; d2: 2 guards) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | Pass (1 fork, 1 join) |
-| Every system action cites an FR or a called use case | Pass (s1 to s7 cite an FR or a called use case) |
-| Every FR of this use case appears in the diagram | 1 of 1 (FR-01-01), plus FR-02-01, FR-02-02, FR-02-03 as call steps |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass: "Citizens & Community Users" (Context entity ENT-CIT, Use Case actor ACT-E1) and "iHanoi Alert Module" |
-| Related sequence diagram uses the same names and FR IDs | Pass: FR IDs match SQ-01 to SQ-19. Alt [duplicate found] is d2; the SQ-06 confirm/cancel choice is dropped; SQ-17 to SQ-19 run in parallel with SQ-08 to SQ-16 (SD-UC-01.md) |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 20 actions, 9 decisions, 10 end states, 41 edges |
+| Branch minimums | 2 main, 3 alternative, 7 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |

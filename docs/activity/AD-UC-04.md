@@ -1,106 +1,168 @@
-# Activity Diagram: AD-UC-04 Geofenced Alert / Notification
+# Activity Diagram: AD-UC-04 Geofenced alert
+
+> Generated from one flow model together with [SD-UC-04](../use-case/SD-UC-04.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-04` |
-| Use case | `UC-04 Geofenced Alert / Notification` |
+| Use case | `UC-04 Geofenced alert` |
 | Feature | `F-03 Alerts & Notifications` (W0 Table 2) |
 | Priority | Should (W4 R2; W1 initial Must; FR-03-01) |
 | Primary actor | Citizens & Community Users (ACT-E1). The use case is started by the system, not by the citizen |
 | Owner | Owner C (Trần Khánh Ngọc) |
-| Lanes | Citizens & Community Users · iHanoi Alert Module (ONE lane). No lane for the push provider: it is part of the internal Notification Service (activity-index.md section 2) |
-| Inputs (L3-L5) | Context Diagram v3 (ENT-CIT, Flow-04 "geofenced alerts and case status") · Use Case Diagram v3 (Citizens to UC-04; UC-09 to UC-04) · Sequence: `SD-UC-01`, SQ-12 (inside alt [confidence > 0.9]) · Architecture/ADR: ADR-001 · W1 row FR-03-01 · CVCA "Response & alert" O4 to E1 |
-| Trigger | WHEN UC-09 has auto-routed a report with confidence above 0.9 (SQ-11, then SQ-12) |
-| Preconditions | The report has been classified and routed; its status is Routed |
-| Success end state | Every citizen inside the affected geofenced area has received the alert; if nobody is inside, nothing is sent and the activity ends without error |
-| Failure end state(s) | none defined by an FR |
-| FRs covered | `FR-03-01` |
+| Lanes | iHanoi Alert Module |
+| Inputs | Context Diagram v3 (ENT-CIT, Flow-04 "geofenced alerts and case status") · Use Case Diagram v3 (Citizens to UC-04; UC-09 to UC-04) · Sequence: `SD-UC-01`, SQ-12 (inside alt [confidence > 0.9]) · Architecture/ADR: ADR-001 · W1 row FR-03-01 · CVCA "Response & alert" O4 to E1 |
+| Trigger | UC-09 has set a report to Routed and calls UC-04 |
+| Preconditions | The report is Routed. A public alert exists only when public_alert_approved is true; OC-01 defines the scoped HPC action that sets or revokes this flag |
+| Success end state | Eligible citizens within 1 km receive a redacted alert, or zero recipients is recorded as a valid result |
+| Failure end state(s) | Unapproved or unredacted content sends nothing ; Failed pushes are retried 3 times then shown as pending delivery; the case is never rolled back |
+| FRs covered | `FR-03-01` · system requirement SYS-04 |
 | Business rules applied | none with a BR ID in W1. Only citizens inside the affected geofenced area are notified (FR-03-01) |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Owner C (Trần Khánh Ngọc) |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph SYS["iHanoi Alert Module"]
-    start1(( ))
-    s1("Receive report routed for public attention (FR-03-01)")
-    s2("Determine affected geofenced area (FR-03-01)")
-    s3("Identify citizens within the area (FR-03-01)")
-    s4("Send geofenced alert to each citizen in the area (FR-03-01)")
+  subgraph L0["iHanoi Alert Module"]
+    start(( ))
+    a1["Check that the report is Routed and public_alert_approved is true"]
+    d2{"report not Routed or public_alert_approved is false?"}
+    a3["Audit the suppression reason"]
+    e4(["Outcome: No public alert sent"])
+    a5["Build the redacted payload: category, neighbourhood area, time, guidance"]
+    d6{"payload still contains exact GPS, name, contact or private media?"}
+    a7["Audit the redaction failure"]
+    e8(["Outcome: No public alert sent"])
+    a9["Resolve recipients within 1 km of the pin with alert preference on"]
+    d10{"recipient denied location permission or turned alerts off?"}
+    a11["Skip that recipient, the alert stays readable by link"]
+    d12{"Recipients?"}
+    a13["Zero-delivery result recorded as success"]
+    e14(["Outcome: Zero delivery recorded"])
+    a15["Push the redacted alert"]
+    d16{"push fails and fewer than 4 attempts were made?"}
+    a17["Retry the same notification ID after 1, 5 or 15 min"]
+    d18{"Delivery result?"}
+    a19["Mark delivery pending for operators"]
+    e20(["Outcome: Delivery pending, case unchanged"])
+    a21["Receipt recorded"]
+    e22(["Outcome: Redacted alert delivered"])
   end
-  subgraph CIT["Citizens & Community Users"]
-    c1("Receive geofenced alert")
-    stop1((( )))
-  end
-  start1 --> s1 --> s2 --> s3 --> s4 --> c1 --> stop1
+  start --> a1
+  a1 --> d2
+  d2 -->|"report not Routed or public_alert_approved is false"| a3
+  a3 --> e4
+  d2 -->|"otherwise"| a5
+  a5 --> d6
+  d6 -->|"payload still contains exact GPS, name, contact or private media"| a7
+  a7 --> e8
+  d6 -->|"otherwise"| a9
+  a9 --> d10
+  d10 -->|"recipient denied location permission or turned alerts off"| a11
+  a11 --> d12
+  d10 -->|"otherwise"| d12
+  d12 -->|"no eligible recipient within 1 km"| a13
+  a13 --> e14
+  d12 -->|"at least one eligible recipient within 1 km"| a15
+  a15 --> d16
+  d16 -->|"push fails and fewer than 4 attempts were made"| a17
+  a17 -->|"next attempt"| d16
+  d16 -->|"delivered or attempts used"| d18
+  d18 -->|"all 4 attempts failed"| a19
+  a19 --> e20
+  d18 -->|"push delivered"| a21
+  a21 --> e22
+  classDef final stroke-width:3px
+  class e4,e8,e14,e20,e22 final
 ```
 
-Reading notes:
+Main flow (all decisions take their main branch):
 
-- FR-03-01 is a WHEN rule with no IF, so the diagram has no decision. "Which reports are routed for public attention" is decided earlier, in UC-08 and UC-09 (alt \[confidence \> 0.9\] in the sequence), not here.  
-- "Each citizen in the area" covers an empty area: with nobody inside, nothing is sent and the activity ends.  
-- Notifying the nearest police station (UC-10, FR-03-02) is a separate use case and is not drawn. Guidance and service-update notifications (FR-03-03) are on the Won't-have list (W0 Table 3).  
-- Source-diagram finding: the sequence shows a Notification Service lifeline, and W1 has FR-03-01-INT "Integrate push-notification service", but Context Diagram v3 has no such entity.
+1. Check that the report is Routed and public_alert_approved is true
+2. Build the redacted payload: category, neighbourhood area, time, guidance
+3. Resolve recipients within 1 km of the pin with alert preference on
+4. Push the redacted alert
+5. Receipt recorded
+6. Outcome: Redacted alert delivered
 
 ## 2. Node trace
 
-| Node | Kind | Text | Traces to |
-| :---- | :---- | :---- | :---- |
-| s1 | Action | Receive report routed for public attention | FR-03-01 (WHEN clause; SQ-11 to SQ-12) |
-| s2 | Action | Determine affected geofenced area | FR-03-01 ("affected geofenced area"; BE row geofencing and alert targeting) |
-| s3 | Action | Identify citizens within the area | FR-03-01 ("citizens within the ... area"; BE row) |
-| s4 | Action | Send geofenced alert to each citizen in the area | FR-03-01 ("SHALL notify"; INT row push-notification service; SQ-12) |
-| c1 | Actor action (citizen lane) | Receive geofenced alert | UC-04 (Context Flow-04), no FR ID needed |
+| Node | Kind | Lane | Text | Traces to |
+| :---- | :---- | :---- | :---- | :---- |
+| a1 | action | iHanoi Alert Module | Check that the report is Routed and public_alert_approved is true | FR-03-01 |
+| d2 | decision | iHanoi Alert Module | report not Routed or public_alert_approved is false? | D-14 |
+| a3 | action | iHanoi Alert Module | Audit the suppression reason | FR-03-01, FR-04-03 |
+| e4 | end | iHanoi Alert Module | Outcome: No public alert sent | SYS-04 |
+| a5 | action | iHanoi Alert Module | Build the redacted payload: category, neighbourhood area, time, guidance | FR-03-01 |
+| d6 | decision | iHanoi Alert Module | payload still contains exact GPS, name, contact or private media? | D-15 |
+| a7 | action | iHanoi Alert Module | Audit the redaction failure | FR-03-01, FR-04-03 |
+| e8 | end | iHanoi Alert Module | Outcome: No public alert sent | SYS-04 |
+| a9 | action | iHanoi Alert Module | Resolve recipients within 1 km of the pin with alert preference on | FR-03-01 |
+| d10 | decision | iHanoi Alert Module | recipient denied location permission or turned alerts off? | D-25 |
+| a11 | action | iHanoi Alert Module | Skip that recipient, the alert stays readable by link | FR-03-01 |
+| d12 | decision | iHanoi Alert Module | Recipients? | D-15, AT-12 |
+| a13 | action | iHanoi Alert Module | Zero-delivery result recorded as success | FR-03-01 |
+| e14 | end | iHanoi Alert Module | Outcome: Zero delivery recorded | SYS-04 |
+| a15 | action | iHanoi Alert Module | Push the redacted alert | FR-03-01 |
+| d16 | decision | iHanoi Alert Module | push fails and fewer than 4 attempts were made? | D-25, D-12 |
+| a17 | action | iHanoi Alert Module | Retry the same notification ID after 1, 5 or 15 min | FR-03-01 |
+| d18 | decision | iHanoi Alert Module | Delivery result? | D-12, ST-05, D-25 |
+| a19 | action | iHanoi Alert Module | Mark delivery pending for operators | FR-03-01 |
+| e20 | end | iHanoi Alert Module | Outcome: Delivery pending, case unchanged | SYS-04 |
+| a21 | action | iHanoi Alert Module | Receipt recorded | FR-03-01 |
+| e22 | end | iHanoi Alert Module | Outcome: Redacted alert delivered | SYS-04 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-The diagram has no decision, so the rows below test the main flow and its edge case.
+Every use case has one main path, alternative paths and exception paths. This diagram has 2 main, 2 alternative and 4 exception guards. The example column gives the boundary value to test.
 
-| Branch | Given | When | Then |
-| :---- | :---- | :---- | :---- |
-| Main flow | Report A-1021 "flooded street" is auto-routed (confidence 0.95); citizens Lan and Minh are inside the geofenced area | The report is routed | Lan and Minh each receive an alert about A-1021 |
-| Edge case: nobody in the area | Report A-1022 is auto-routed; no citizen is inside its area | The report is routed | No alert is sent and the activity ends without error |
-| Outside the area | Citizen Hoa is outside the area of A-1021 | The report is routed | Hoa receives no alert |
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Exception | report not Routed or public_alert_approved is false | Routed report without approval flag | No public alert sent | D-14 |
+| Exception | payload still contains exact GPS, name, contact or private media | Redaction check finds one forbidden field | No public alert sent | D-15 |
+| Alternative | recipient denied location permission or turned alerts off | One user with consent revoked | continues with the next step | D-25 |
+| Alternative | no eligible recipient within 1 km | Zero recipients, nearest user at 1.1 km | Zero delivery recorded | D-15, AT-12 |
+| Main | at least one eligible recipient within 1 km | Recipient at 999 m | continues with the next step | D-15 |
+| Exception | push fails and fewer than 4 attempts were made | Retries at 1, 5 and 15 min after the first send | continues with the next step | D-25, D-12 |
+| Exception | all 4 attempts failed | 4 failed attempts | Delivery pending, case unchanged | D-12, ST-05 |
+| Main | push delivered | Receipt from the push provider | Redacted alert delivered | D-25 |
 
 ## 4. Object states used
 
-| Object | States in this diagram | Full state list (all diagrams) |
-| :---- | :---- | :---- |
-| Incident Report | Routed (precondition only; this use case sets no state) | Submitted, Routed, In Progress, Resolved (W1 FR-01-02)&nbsp; |
+Report: unchanged (Routed). Notification: delivered, pending or zero-delivery. The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-Push notification on the citizen's device (W1 FR-03-01-INT); screen ID not assigned yet.
-
-## 6. Open questions and decisions
-
-| # | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | [NEEDS CLARIFICATION: which reports count as "routed for public attention"? In the sequence only the auto-route path (confidence above 0.9) sends the alert; reports routed manually after human verification do not] | No | Only reports auto-routed by UC-09 trigger the alert (Use Case Diagram edge UC-09 to UC-04; SQ-11 to SQ-12) |
-| 2 | [NEEDS CLARIFICATION: how is the affected geofenced area defined (radius or district)?] | No | Area taken from the GPS location of the report; its size is a configurable value to be agreed with the client |
-| 3 | [NEEDS CLARIFICATION: can a citizen turn alerts off, and is that checked before sending?] | No | Not modelled until an FR exists |
-
-Decisions (basis in the project files):
-
-| # | Decision | Basis |
+| Screen | What the user sees | Guard |
 | :---- | :---- | :---- |
-| 1 | The push-notification provider is part of the internal Notification Service, not a Context Diagram entity | Sequence lifeline "Notification Service"; FR-03-01-INT; add a lane and an entity only if a named external provider is chosen |
+| [S-F03-01](../external-design/screens/screen-spec-S-F03-01.md) | No alert is shown to citizens | report not Routed or public_alert_approved is false |
+| [S-F03-01](../external-design/screens/screen-spec-S-F03-01.md) | Nobody is notified, no screen change | no eligible recipient within 1 km |
+| [S-F03-01](../external-design/screens/screen-spec-S-F03-01.md) | Operator sees delivery pending | all 4 attempts failed |
+
+## 6. Decisions and assumptions applied
+
+| ID | Rule |
+| :---- | :---- |
+| D-14 | Police receives all missing cases and only ordinary incidents explicitly marked `police_required` by routing policy |
+| D-15 | Public geofence radius is 1 km from the incident pin |
+| D-25 | Geofenced push targets accounts whose last consented app location is within 1 km and whose alert preference is on |
+| D-12 | Auto route or Hanoi Portal handoff uses an idempotent delivery ID |
+| ST-05 | A notification failure never rolls back a saved case |
+
+Acceptance cases from the baseline: AT-12 (see [design-baseline](../architecture/design-baseline.md) section F).
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | n/a, no decision (FR-03-01 has no IF) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | n/a, no fork |
-| Every system action cites an FR or a called use case | Pass (s1 to s4) |
-| Every FR of this use case appears in the diagram | 1 of 1 (FR-03-01) |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass: "Citizens & Community Users" (Context entity ENT-CIT, Use Case actor ACT-E1) and "iHanoi Alert Module" |
-| Related sequence diagram uses the same names and FR IDs | Pass: SQ-12 uses FR-03-01-BE and FR-03-01-INT. Its alt [confidence > 0.9] is the trigger condition, decided in UC-08 and UC-09, so it is not a decision here |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 11 actions, 6 decisions, 5 end states, 25 edges |
+| Branch minimums | 2 main, 2 alternative, 4 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |

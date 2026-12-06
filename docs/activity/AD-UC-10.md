@@ -1,107 +1,166 @@
-# Activity Diagram: AD-UC-10 Auto-Notify Nearest Police Station
+# Activity Diagram: AD-UC-10 Notify the nearest police station
+
+> Generated from one flow model together with [SD-UC-10](../use-case/SD-UC-10.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-10` |
-| Use case | `UC-10 Auto-Notify Nearest Police Station` |
+| Use case | `UC-10 Notify the nearest police station` |
 | Feature | `F-03 Alerts & Notifications` |
 | Priority | Must (W4 R1; W1 initial Must; FR-03-02) |
 | Primary actor | Police (ACT-P2), as recipient; the module initiates automatically from a business event |
 | Owner | Owner C (Trần Khánh Ngọc) |
-| Lanes | iHanoi Alert Module · Police |
-| Inputs (L3-L5) | Context Diagram v3 (entity Police, Flow-09, Flow-10) · Use Case Diagram v3 (UC-10; UC-05 to UC-10) · Sequence v3: SQ-12 (shared with UC-04, see open question 5) · Architecture/ADR: none · W0 Tables 1, 2 and 4 · W1 row FR-03-02 (FR-03-02-BE) · W4 |
-| Trigger | A missing-person/pet/asset case is created OR a routed report requires police attention |
-| Preconditions | A qualifying event has occurred and its location is available; an authoritative station directory and a notification channel must be agreed (open questions 1 to 3) |
-| Success end state | The module sends the notification to the nearest police station. Case/report status is unchanged |
-| Failure end state(s) | Not specified in W1 (missing location or station, send failure, no acknowledgement): see question 3. No failure branch is drawn |
-| FRs covered | `FR-03-02` (BE). FR-05-02 is not drawn: this flow is automatic, not a request by an actor |
-| Business rules applied | BR-06: the nearest police station is notified automatically (FR-03-02); the nearest-station rule is open (question 1) |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Lanes | iHanoi Alert Module · Police (ACT-P2) |
+| Inputs | Context Diagram v3 (entity Police, Flow-09, Flow-10) · Use Case Diagram v3 (UC-10; UC-05 to UC-10) · Sequence v3: SQ-12 (shared with UC-04) · Architecture/ADR: none · W0 Tables 1, 2 and 4 · W1 row FR-03-02 (FR-03-02-BE) · W4 |
+| Trigger | UC-05 queued a missing-case notice, or a routed incident has police_required set |
+| Preconditions | The case is stored. The station directory has a version |
+| Success end state | The nearest active station receives the notice in the app, the in-app receipt is stored with its time |
+| Failure end state(s) | No station or no receipt after 4 attempts goes to the HPC operator queue; delivery is never claimed without a receipt |
+| FRs covered | `FR-03-02` · system requirement SYS-10 |
+| Business rules applied | BR-06: the nearest police station is notified automatically (FR-03-02); nearest station is decided in D-13 and D-26 |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Owner C (Trần Khánh Ngọc) |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph LS["iHanoi Alert Module"]
-    start1(( ))
-    s1("Identify nearest police station for the triggering case or report location [FR-03-02]")
-    s2("Send case or report notification to that police station [FR-03-02]")
+  subgraph L0["iHanoi Alert Module"]
+    start(( ))
+    d1{"ordinary incident with police_required false?"}
+    e2(["Outcome: No police notice"])
+    a3["Find the nearest active station by Haversine distance from the case pin"]
+    d4{"case pin missing or no active station has coordinates?"}
+    a5["Send the case to the HPC operator queue"]
+    e6(["Outcome: Case saved, operator queue"])
+    d7{"two stations have equal distance?"}
+    a8["Choose the lower station ID and record the directory version"]
+    a9["Send an idempotent notice, in-app and push"]
+    a10["In-app notice and push prompt"]
+    d11{"no in-app receipt and fewer than 4 attempts were made?"}
+    a12["Resend the same notice ID after 1, 5 or 15 min"]
+    d13{"Receipt?"}
+    a14["Pending retry, delivery not claimed"]
+    a15["Escalate to the HPC operator queue"]
+    e16(["Outcome: Pending, operator notified"])
+    a18["Receipt and timestamp stored"]
+    d19{"push provider failed but the in-app receipt exists?"}
+    a20["Retry only the push, the case stays delivered"]
+    e21(["Outcome: Notice delivered to the nearest station"])
   end
-  subgraph LP["Police"]
-    p1("Receive case or report notification")
-    stop1((( )))
+  subgraph L1["Police (ACT-P2)"]
+    a17["In-app receipt"]
   end
-  start1 --> s1 --> s2 --> p1 --> stop1
+  start --> d1
+  d1 -->|"ordinary incident with police_required false"| e2
+  d1 -->|"otherwise"| a3
+  a3 --> d4
+  d4 -->|"case pin missing or no active station has coordinates"| a5
+  a5 --> e6
+  d4 -->|"otherwise"| d7
+  d7 -->|"two stations have equal distance"| a8
+  a8 --> a9
+  d7 -->|"otherwise"| a9
+  a9 --> a10
+  a10 --> d11
+  d11 -->|"no in-app receipt and fewer than 4 attempts were made"| a12
+  a12 -->|"next attempt"| d11
+  d11 -->|"receipt or attempts used"| d13
+  d13 -->|"no in-app receipt after 4 attempts"| a14
+  a14 --> a15
+  a15 --> e16
+  d13 -->|"in-app receipt received"| a17
+  a17 --> a18
+  a18 --> d19
+  d19 -->|"push provider failed but the in-app receipt exists"| a20
+  a20 --> e21
+  d19 -->|"otherwise"| e21
+  classDef final stroke-width:3px
+  class e2,e6,e16,e21 final
 ```
 
-Reading notes:
+Main flow (all decisions take their main branch):
 
-- No decision is drawn: the two qualifying events are alternative entry triggers with the same outcome. No failure branch is drawn because W1 gives none; the gap is logged in question 3 instead of being invented.  
-- FR-03-02 (W1): "WHEN a missing-person/pet/asset case is created or a routed report requires police attention, the system SHALL automatically notify the nearest police station."  
-- Upstream triggers: UC-05 creates a case; UC-08/UC-09 route a report. They are not steps of UC-10. UC-04 / FR-03-01 (citizen geofence alert) is a separate use case.  
-- Police receipt does not imply a police response, acknowledgement or a UC-06 status change.
+1. Find the nearest active station by Haversine distance from the case pin
+2. Send an idempotent notice, in-app and push
+3. In-app notice and push prompt
+4. In-app receipt
+5. Receipt and timestamp stored
+6. Outcome: Notice delivered to the nearest station
 
 ## 2. Node trace
 
-| Node | Lane | Label | FR / rule | Source |
+| Node | Kind | Lane | Text | Traces to |
 | :---- | :---- | :---- | :---- | :---- |
-| s1 | iHanoi Alert Module | Identify nearest police station | FR-03-02 | W1 FR-03-02-BE "Nearest-station lookup and notification trigger"; gaps in questions 1 and 2 |
-| s2 | iHanoi Alert Module | Send case or report notification | FR-03-02 | W1 FR-03-02; source trace UC-10, SQ-12 |
-| p1 | Police | Receive case or report notification | Actor side of FR-03-02 | No separate FR |
+| d1 | decision | iHanoi Alert Module | ordinary incident with police_required false? | D-14 |
+| e2 | end | iHanoi Alert Module | Outcome: No police notice | SYS-10 |
+| a3 | action | iHanoi Alert Module | Find the nearest active station by Haversine distance from the case pin | FR-03-02 |
+| d4 | decision | iHanoi Alert Module | case pin missing or no active station has coordinates? | D-26 |
+| a5 | action | iHanoi Alert Module | Send the case to the HPC operator queue | FR-03-02 |
+| e6 | end | iHanoi Alert Module | Outcome: Case saved, operator queue | SYS-10 |
+| d7 | decision | iHanoi Alert Module | two stations have equal distance? | D-26, AT-15 |
+| a8 | action | iHanoi Alert Module | Choose the lower station ID and record the directory version | FR-03-02 |
+| a9 | action | iHanoi Alert Module | Send an idempotent notice, in-app and push | FR-03-02 |
+| a10 | action | iHanoi Alert Module | In-app notice and push prompt | FR-03-02 |
+| d11 | decision | iHanoi Alert Module | no in-app receipt and fewer than 4 attempts were made? | D-12, D-13 |
+| a12 | action | iHanoi Alert Module | Resend the same notice ID after 1, 5 or 15 min | FR-03-02 |
+| d13 | decision | iHanoi Alert Module | Receipt? | D-12, AT-09, D-13 |
+| a14 | action | iHanoi Alert Module | Pending retry, delivery not claimed | FR-03-02 |
+| a15 | action | iHanoi Alert Module | Escalate to the HPC operator queue | FR-03-02 |
+| e16 | end | iHanoi Alert Module | Outcome: Pending, operator notified | SYS-10 |
+| a17 | action | Police (ACT-P2) | In-app receipt | FR-03-02 |
+| a18 | action | iHanoi Alert Module | Receipt and timestamp stored | FR-03-02 |
+| d19 | decision | iHanoi Alert Module | push provider failed but the in-app receipt exists? | D-13 |
+| a20 | action | iHanoi Alert Module | Retry only the push, the case stays delivered | FR-03-02 |
+| e21 | end | iHanoi Alert Module | Outcome: Notice delivered to the nearest station | SYS-10 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-All values are synthetic test fixtures. These are specification checks, not executed application tests. The diagram has no decision, so the rows below are entry-trigger scenarios.
+Every use case has one main path, alternative paths and exception paths. This diagram has 1 main, 3 alternative and 3 exception guards. The example column gives the boundary value to test.
 
-| Scenario | Given | When | Then |
-| :---- | :---- | :---- | :---- |
-| Missing-case trigger | Case M-101 has just been created; its last-known location is supplied; the agreed lookup fixture returns station P-01 uniquely | UC-05 emits the case-created event | s1 identifies P-01; s2 sends the case notification to P-01 |
-| Routed-report trigger | Report A-201 is routed, requires police attention and has a location; the lookup fixture returns P-02 uniquely | Routing emits the qualifying report event | s1 identifies P-02; s2 sends the report notification to P-02 |
-| No qualifying trigger | Report A-202 does not require police attention and no missing case has been created | No qualifying event occurs | UC-10 is not invoked (entry-condition check, not a rejection path) |
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Alternative | ordinary incident with police_required false | Incident category without police rule | No police notice | D-14 |
+| Exception | case pin missing or no active station has coordinates | Empty directory or no coordinates | Case saved, operator queue | D-26 |
+| Alternative | two stations have equal distance | Same distance at metre precision | continues with the next step | D-26, AT-15 |
+| Exception | no in-app receipt and fewer than 4 attempts were made | Retries at 1, 5 and 15 min | continues with the next step | D-12, D-13 |
+| Exception | no in-app receipt after 4 attempts | Four attempts, no receipt | Pending, operator notified | D-12, AT-09 |
+| Main | in-app receipt received | Receipt with station ID and time | Notice delivered to the nearest station | D-13 |
+| Alternative | push provider failed but the in-app receipt exists | Push error, receipt present | continues with the next step | D-13 |
 
 ## 4. Object states used
 
-None. W1 defines no persisted Notification lifecycle and no Delivered state. UC-10 does not set Resolved, Handed to Police or In Progress. Nothing to add to the state table of activity-index.md.
+Case: unchanged. Notice: delivered, pending or queued. The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-Police receives the notification through a channel that is not defined (question 3). No screen can be named yet. To be filled in Lesson 8.
-
-| Actor action | Screen ID |
-| :---- | :---- |
-| Receive case or report notification | (Lesson 8, channel undefined) |
-
-## 6. Open questions and decisions
-
-| # | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | [NEEDS CLARIFICATION: which location and distance metric define "nearest", and how are equal-distance stations resolved?] | No | One uniquely resolved station in the test fixture; no metric or tie rule invented |
-| 2 | [NEEDS CLARIFICATION: which authoritative directory supplies police stations and their coordinates?] | No | W0 Table 4 lists the Government Agency & Routing Directory (agencies under HPC) but not police stations or coordinates. No external lane added; add a data source to W0 Table 4 or confirm this directory |
-| 3 | [NEEDS CLARIFICATION: what happens when location or station data is missing, sending fails, or delivery is not acknowledged? Which channel and payload apply?] | No | No retry, acknowledgement or fallback in FR-03-02; nothing added. W1 has an INT row for the citizen push (FR-03-01-INT) but none for police: check whether a work item is missing |
-| 4 | [NEEDS CLARIFICATION: what determines that a routed report "requires police attention"?] | No | FR-03-02 gives the condition, not the rule. UC-10 consumes that upstream decision and does not classify again |
-| 5 | SQ-12 notifies for UC-04 and UC-10 together. Should it be split into one sequence per use case? | No | Split when the sequence diagrams are redrawn (SD-UC-01.md) |
-
-Decisions (basis in the project files):
-
-| # | Decision | Basis |
+| Screen | What the user sees | Guard |
 | :---- | :---- | :---- |
-| 1 | Police is the primary actor as recipient (ACT-P2); the flow starts automatically from an event | W0 Table 1 says Police; FR-03-02 says "automatically"; Context entity Police |
-| 2 | The police receipt step is drawn only here. AD-UC-05 calls this diagram | Convention in activity-index.md section 2 |
+| [S-F03-02](../external-design/screens/screen-spec-S-F03-02.md) | No notice appears, operator queue gets the case | case pin missing or no active station has coordinates |
+| [S-F03-02](../external-design/screens/screen-spec-S-F03-02.md) | Notice pending, no delivery claim | no in-app receipt after 4 attempts |
+| [S-F03-02](../external-design/screens/screen-spec-S-F03-02.md) | Notice appears in the station list | in-app receipt received |
+
+## 6. Decisions and assumptions applied
+
+| ID | Rule |
+| :---- | :---- |
+| D-13 | Agency and police lookup uses the versioned agency/station directory, category + geographic service area, then the nearest eligible station by distance |
+| D-14 | Police receives all missing cases and only ordinary incidents explicitly marked `police_required` by routing policy |
+| D-26 | Station distance uses the Haversine great-circle distance from the case's last-known pin to active station coordinates in the versioned Government Agency & Routing Directory |
+| D-12 | Auto route or Hanoi Portal handoff uses an idempotent delivery ID |
+
+Acceptance cases from the baseline: AT-15, AT-09 (see [design-baseline](../architecture/design-baseline.md) section F).
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | n/a, no decision (the two triggers are alternative entries with the same outcome) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | n/a, no fork |
-| Every system action cites an FR or a called use case | Pass (s1, s2 cite FR-03-02) |
-| Every FR of this use case appears in the diagram | 1 of 1 (FR-03-02) |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass: "iHanoi Alert Module" and "Police" (Context entity Police, ACT-P2); no technical lane |
-| Related sequence diagram uses the same names and FR IDs | Pass: SQ-12 uses FR-03-02-BE; it is shared with UC-04 (question 5) |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 11 actions, 6 decisions, 4 end states, 25 edges |
+| Branch minimums | 1 main, 3 alternative, 3 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |

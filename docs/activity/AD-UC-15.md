@@ -1,138 +1,166 @@
-# Activity Diagram: AD-UC-15 View Audit Trail
+# Activity Diagram: AD-UC-15 Audit trail (record and view)
+
+> Generated from one flow model together with [SD-UC-15](../use-case/SD-UC-15.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-15` |
-| Use case | `UC-15 View Audit Trail` (the recording of audit entries is drawn as a second diagram and called by other diagrams) |
+| Use case | `UC-15 Audit trail (record and view)` |
 | Feature | `F-04 Oversight & Analytics` (W0 Table 2) |
 | Priority | Must (W4 R1; W1 initial Must; FR-04-03) |
 | Primary actor | HPC & Government Agencies (ACT-G2), authorised staff (view). The recording is done by the system |
 | Owner | Owner D (Phạm Khánh Linh) |
-| Lanes | HPC & Government Agencies · iHanoi Alert Module |
-| Inputs (L3-L5) | Context Diagram v3 (HPC & Government Agencies, Flow-01 audit-trail views) · Use Case Diagram v3 (HPC & Government Agencies to UC-15) · Sequence: none exists for UC-15 · Architecture/ADR: none · W0 Table 4 (Audit Trail) · W1 rows FR-04-03, FR-05-02 · W4 |
-| Trigger | (A) An authorised user asks for the audit trail of a case. (B) Event: a report or case changes state, or a routing decision is made; AD-UC-06, AD-UC-08 and AD-UC-09 call diagram B |
-| Preconditions | The case exists. For the view: the user is signed in with a role |
-| Success end state | (A) The user sees the full audit trail of the case. (B) An audit entry is Recorded |
-| Failure end state(s) | (A) Access denied. (B) The entry cannot be written: not defined (open question 4) |
-| FRs covered | `FR-04-03`. Cross-cutting: FR-05-02 |
+| Lanes | iHanoi Alert Module · HPC and Government Agencies (ACT-G2) |
+| Inputs | Context Diagram v3 (HPC & Government Agencies, Flow-01 audit-trail views) · Use Case Diagram v3 (HPC & Government Agencies to UC-15) · Sequence: none exists for UC-15 · Architecture/ADR: none · W0 Table 4 (Audit Trail) · W1 rows FR-04-03, FR-05-02 · W4 |
+| Trigger | (A) another UC changes a state, hands off or records a reviewer decision. (B) HPC staff open the audit trail of a case |
+| Preconditions | (A) the state change is in progress. (B) the role is HPC_OPERATOR or HPC_AUDITOR |
+| Success end state | (A) the audit event is stored in the same transaction as the change. (B) the ordered, read-only history is shown |
+| Failure end state(s) | (A) an audit write failure rolls the state change back ; (B) forbidden role or unknown case shows no events |
+| FRs covered | `FR-04-03`, `FR-05-02` · system requirement SYS-15 |
 | Business rules applied | BR-04 every state change is audited; BR-05 role-based access; the audit trail is read-only for the user |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Owner D (Phạm Khánh Linh) |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph HPC["HPC & Government Agencies"]
-    start1(( ))
-    h1("Review audit trail")
-    stop2((( )))
+  subgraph L0["iHanoi Alert Module"]
+    start(( ))
+    d1{"Trigger?"}
+    a2["Write the state change and its audit event in one transaction"]
+    d3{"Audit write?"}
+    a4["Rollback of the state change"]
+    a5["Reject the change as retryable"]
+    e6(["Outcome: State unchanged, no event"])
+    a7["Event ID"]
+    e8(["Outcome: Event stored"])
+    a10["GET /cases/{id}/audit with bearer token"]
+    a11["Forward with active role and correlation ID"]
+    d12{"View check?"}
+    a13["Record the access-denial security event"]
+    a14["403 with no events"]
+    e15(["Outcome: Denied, no events"])
+    a16["404 not available"]
+    e17(["Outcome: Not available"])
+    a18["Read the ordered, immutable events"]
+    d19{"more than 50 events?"}
+    a20["Return the first 50 events and a cursor"]
+    a21["200 with the audit timeline"]
+    e22(["Outcome: Audit timeline shown, read only"])
   end
-  subgraph SYS["iHanoi Alert Module"]
-    d1{"User authorised?"}
-    a0("Deny access (FR-05-02)")
-    a1("Retrieve the full audit trail of the case, read-only (FR-04-03)")
-    stop1((( )))
+  subgraph L1["HPC and Government Agencies (ACT-G2)"]
+    a9["Open the audit trail of a case"]
   end
-  start1 --> d1
-  d1 -->|"[not authorised]"| a0 --> stop1
-  d1 -->|"[authorised]"| a1 --> h1 --> stop2
+  start --> d1
+  d1 -->|"state change event from another UC"| a2
+  a2 --> d3
+  d3 -->|"audit write fails"| a4
+  a4 --> a5
+  a5 --> e6
+  d3 -->|"audit write succeeds"| a7
+  a7 --> e8
+  d1 -->|"HPC staff request the audit history of a case"| a9
+  a9 --> a10
+  a10 --> a11
+  a11 --> d12
+  d12 -->|"role is not HPC_OPERATOR or HPC_AUDITOR"| a13
+  a13 --> a14
+  a14 --> e15
+  d12 -->|"case does not exist"| a16
+  a16 --> e17
+  d12 -->|"role allowed and case exists"| a18
+  a18 --> d19
+  d19 -->|"more than 50 events"| a20
+  a20 --> a21
+  d19 -->|"otherwise"| a21
+  a21 --> e22
+  classDef final stroke-width:3px
+  class e6,e8,e15,e17,e22 final
 ```
 
-Diagram B: record an audit entry (called by other diagrams)
+Main flow (all decisions take their main branch):
 
-```mermaid
-flowchart TB
-  subgraph SYS["iHanoi Alert Module"]
-    s2(["Start: report or case changes state, or a routing decision is made"])
-    a2("Record audit entry for the state change or routing decision (FR-04-03)")
-    o1[/"Audit entry [Recorded]"/]
-    n1("[NEEDS CLARIFICATION: content of an audit entry and retention]")
-    e3((( )))
-  end
-  s2 --> a2 --> o1 --> e3
-  a2 -.-> n1
-  classDef nc stroke-dasharray: 4 3
-  class n1 nc
-```
-
-Reading notes:
-
-- Diagram A (above) is the view. Diagram B is the recording, drawn separately so each trigger has its own diagram. W1 keeps one FR (FR-04-03); the split does not change effort.
-- Other diagrams show the recording as one call step "Record audit entry (AD-UC-15)": AD-UC-06 (status Resolved or Handed to Police), AD-UC-08 and AD-UC-09 (status Routed).
-- Setting the first status Submitted (AD-UC-01) is not a state change, so no audit entry is written there; entries start with the first transition.
-- BR-05: role-based access (FR-05-02) covers diagram A. The recording has no user, so it has no authorisation decision.
-
-Business rules and links:
-
-- BR-1 Every state change is auditable (W4 justification of FR-04-03); W0 also defines the audit log to include routing decisions.  
-- BR-2 The audit trail is read-only for the user (FR-04-03, FE row).  
-- BR-3 Role-based access (FR-05-02): `d1` covers the view path. The recording path is done by the system and has no user, so it has no authorisation decision.  
-- Calls from: AD-UC-06 and other state-changing use cases should show an "Audit entry recorded (AD-UC-15)" call step instead of copying a2.  
-- Lanes match Context Diagram: HPC \= "HPC & Government Agencies", system \= "iHanoi Alert Module".
+1. Write the state change and its audit event in one transaction
+2. Event ID
+3. Outcome: Event stored
 
 ## 2. Node trace
 
-| Node | Type | Lane | Label (short) | FR / rule | Source |
-| :---- | :---- | :---- | :---- | :---- | :---- |
-| start1 | Start | HPC | User requests audit trail of a case | FR-04-03 (authorised user SHALL be able to view) | UC-15 |
-| d1 | Decision | System | User authorised? | FR-05-02 | W1 FR-05-02 |
-| a0 | Action | System | Deny access | FR-05-02 | W1 FR-05-02 |
-| a1 | Action | System | Retrieve full audit trail, read-only | FR-04-03 (FE: view trail, read-only) | W1 FR-04-03-FE |
-| h1 | Action | HPC | Review audit trail | actor lane, no FR | - |
-| s2 | Start (event) | System | Report or case changes state, or routing decision occurs | FR-04-03 state-change event; routing decision per W0 Audit Trail definition | W0 Table 4; W1 FR-04-03-BE |
-| a2 | Action | System | Record audit entry | FR-04-03 | W0 Table 4; W1 FR-04-03-BE |
-| o1 | Object | System | Audit entry [Recorded] | FR-04-03 | W1 FR-04-03-BE |
-| n1 | Open question | System | Audit entry content and retention | questions 1 and 2 | - |
+| Node | Kind | Lane | Text | Traces to |
+| :---- | :---- | :---- | :---- | :---- |
+| d1 | decision | iHanoi Alert Module | Trigger? | D-19 |
+| a2 | action | iHanoi Alert Module | Write the state change and its audit event in one transaction | FR-04-03, FR-05-02 |
+| d3 | decision | iHanoi Alert Module | Audit write? | D-19, ST-03, AT-08 |
+| a4 | action | iHanoi Alert Module | Rollback of the state change | FR-04-03, FR-05-02 |
+| a5 | action | iHanoi Alert Module | Reject the change as retryable | FR-04-03, FR-05-02 |
+| e6 | end | iHanoi Alert Module | Outcome: State unchanged, no event | SYS-15 |
+| a7 | action | iHanoi Alert Module | Event ID | FR-04-03, FR-05-02 |
+| e8 | end | iHanoi Alert Module | Outcome: Event stored | SYS-15 |
+| a9 | action | HPC and Government Agencies (ACT-G2) | Open the audit trail of a case | FR-04-03, FR-05-02 |
+| a10 | action | iHanoi Alert Module | GET /cases/{id}/audit with bearer token | FR-04-03, FR-05-02 |
+| a11 | action | iHanoi Alert Module | Forward with active role and correlation ID | FR-04-03, FR-05-02 |
+| d12 | decision | iHanoi Alert Module | View check? | D-17, D-19, A-07 |
+| a13 | action | iHanoi Alert Module | Record the access-denial security event | FR-04-03, FR-05-02 |
+| a14 | action | iHanoi Alert Module | 403 with no events | FR-04-03, FR-05-02 |
+| e15 | end | iHanoi Alert Module | Outcome: Denied, no events | SYS-15 |
+| a16 | action | iHanoi Alert Module | 404 not available | FR-04-03, FR-05-02 |
+| e17 | end | iHanoi Alert Module | Outcome: Not available | SYS-15 |
+| a18 | action | iHanoi Alert Module | Read the ordered, immutable events | FR-04-03, FR-05-02 |
+| d19 | decision | iHanoi Alert Module | more than 50 events? | A-08 |
+| a20 | action | iHanoi Alert Module | Return the first 50 events and a cursor | FR-04-03, FR-05-02 |
+| a21 | action | iHanoi Alert Module | 200 with the audit timeline | FR-04-03, FR-05-02 |
+| e22 | end | iHanoi Alert Module | Outcome: Audit timeline shown, read only | SYS-15 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-| ID | Diagram / decision | Branch | Given | When | Then |
-| :---- | :---- | :---- | :---- | :---- | :---- |
-| BT-15-01 | A, d1 | Authorised | User "hpc.officer01" with role HPC staff. Case MP-0007 has 3 state changes | The user requests the audit trail of MP-0007 | The system returns all 3 entries, read-only |
-| BT-15-02 | A, d1 | Not authorised | User "citizen_77" with role Citizen | The user requests the audit trail of MP-0007 | The system denies access. No entry is shown |
-| BT-15-03 | B, s2 | Event | UC-08 makes a routing decision for report A-201 | The routing decision occurs | The system records an audit entry (Recorded). Which fields exactly: question 1 |
+Every use case has one main path, alternative paths and exception paths. This diagram has 3 main, 2 alternative and 3 exception guards. The example column gives the boundary value to test.
+
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Main | state change event from another UC | Routed, In Progress, Resolved, handoff or reviewer decision | State unchanged, no event | D-19 |
+| Alternative | HPC staff request the audit history of a case | Operator opens a case | Denied, no events | D-19 |
+| Exception | audit write fails | Audit store unavailable | State unchanged, no event | ST-03, AT-08 |
+| Main | audit write succeeds | Event with ID, actor, old and new state | Event stored | D-19 |
+| Exception | role is not HPC_OPERATOR or HPC_AUDITOR | Police, citizen or partner role | Denied, no events | D-19, A-07 |
+| Exception | case does not exist | Unknown case ID | Not available | D-17 |
+| Main | role allowed and case exists | HPC_AUDITOR and an existing case | Audit timeline shown, read only | D-19 |
+| Alternative | more than 50 events | 51 events | continues with the next step | A-08 |
 
 ## 4. Object states used
 
-Audit entry: **Recorded** (a2). Incident report and case states (Submitted, Routed, In Progress, Resolved) are inputs of the event, not drawn as separate nodes. Add `Audit entry: Recorded` to the state table of [activity-index.md](activity-index.md).
+Case: unchanged by view. Audit event: appended, never edited. The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-| Actor action | Screen ID |
-| :---- | :---- |
-| Request and review the audit trail | Audit trail view (W1 FR-04-03-FE, read-only); ID not assigned yet |
-| Record audit entry | None (system event) |
-
-## 6. Open questions and decisions
-
-| # | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | [NEEDS CLARIFICATION: which fields does an audit entry hold (who, when, old status, new status, reason)?] | No | Old status, new status, time, user |
-| 2 | [NEEDS CLARIFICATION: how long is the audit trail kept, and can anyone delete an entry?] | No | No deletion, no retention limit drawn |
-| 3 | Which roles may view the audit trail (HPC only, or also Police for their own cases)? | No | HPC & Government Agencies only, as in the Use Case Diagram |
-| 4 | What if the audit entry cannot be written? Should the state change be refused? | No | Not drawn, no FR covers it |
-
-Decisions (basis in the project files):
-
-| # | Decision | Basis |
+| Screen | What the user sees | Guard |
 | :---- | :---- | :---- |
-| 1 | View and record are two diagrams in one file; W1 keeps one FR | Cost is unchanged; each trigger gets its own diagram |
-| 2 | Other diagrams call diagram B as one step | Convention in activity-index.md section 2 |
+| [S-F04-02](../external-design/screens/screen-spec-S-F04-02.md) | Blocked message, no events | role is not HPC_OPERATOR or HPC_AUDITOR |
+| [S-F04-02](../external-design/screens/screen-spec-S-F04-02.md) | Blocked message: This case is not available | case does not exist |
+| [S-F04-02](../external-design/screens/screen-spec-S-F04-02.md) | First 50 events and a Load more action | more than 50 events |
+
+## 6. Decisions and assumptions applied
+
+| ID | Rule |
+| :---- | :---- |
+| D-17 | Status transitions follow ST-01 in system-logic |
+| D-19 | Every create, status change, handoff, reviewer decision and access-denial security event records event ID, case ID, actor/role, action, old/new state where relevant, timestamp with timezone, correlation ID, source and reason |
+| A-08 (assumption) | The audit view returns 50 events per page. A normal case has about ten events, so 50 keeps one page small and still complete in practice. |
+| A-07 (assumption) | HPC_OPERATOR and HPC_AUDITOR are the roles for UC-12, UC-14 and UC-15. D-19 already names these two for the audit screen. Reusing them adds no new role. |
+| ST-03 | A state change and its audit entry commit in one transaction |
+
+Acceptance cases from the baseline: AT-08 (see [design-baseline](../architecture/design-baseline.md) section F).
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | Pass (d1: 2 guards) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | n/a, no fork |
-| Every system action cites an FR or a called use case | Pass (a0, a1, a2 cite FR-05-02 or FR-04-03) |
-| Every FR of this use case appears in the diagram | 1 of 1 (FR-04-03), shown as diagram A (view) and diagram B (record). FR-05-02 is cross-cutting |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass: "HPC & Government Agencies" (Context entity, ACT-G2) and "iHanoi Alert Module" |
-| Related sequence diagram uses the same names and FR IDs | n/a: no sequence diagram exists for UC-15 |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 13 actions, 4 decisions, 5 end states, 24 edges |
+| Branch minimums | 3 main, 2 alternative, 3 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |

@@ -1,129 +1,193 @@
-# Activity Diagram: AD-UC-08 Smart Routing to Responsible Agency
+# Activity Diagram: AD-UC-08 Smart routing to the responsible agency
+
+> Generated from one flow model together with [SD-UC-08](../use-case/SD-UC-08.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-08` |
-| Use case | `UC-08 Smart Routing to Responsible Agency` (UC-09 Auto-route is its confidence-above-0.9 branch and has its own diagram, AD-UC-09) |
+| Use case | `UC-08 Smart routing to the responsible agency` |
 | Feature | `F-02 AI Classification & Smart Routing` (W0 Table 2) |
 | Priority | Must (W4 R1; W1 initial Must; FR-02-03) |
 | Primary actor | System (routing engine); no human actor |
 | Owner | Owner B (Nguyễn Tương Như) |
-| Lanes | iHanoi Alert Module · Hanoi Portal (external system, Context Flow-11) |
-| Inputs (L3-L5) | Context Diagram v3 plus Flow-11 to Hanoi Portal (added) · Use Case Diagram v3 (UC-08 to UC-07, UC-08 to UC-09 [confidence > 0.9], UC-08 to UC-13 [confidence ≤ 0.9], UC-13 to UC-17, UC-17 to UC-08; UC-01 calls UC-08, line to be added) · Sequence v3: SQ-11, SQ-16 (SQ-08 to SQ-10 via UC-07, SQ-13 to SQ-15 via UC-13) · Architecture/ADR: ADR-001, ADR-004 · W1 row FR-02-03 (calls FR-02-02, FR-02-04, FR-02-05) · W4 |
-| Trigger | UC-01 has saved a report and calls UC-08, or UC-17 returns a reviewed report to UC-08 |
-| Preconditions | The report exists with description and location (status Submitted) |
-| Success end state | Confidence above 0.9: the report is auto-routed by UC-09. Confidence 0.9 or below: the report is cross-verified (UC-13, with UC-17 when LGSP does not confirm) and routed to Hanoi Portal for manual classification. In both cases the status becomes Routed and an audit entry is recorded |
-| Failure end state(s) | No responsible agency matches the category; no result after manual classification at Hanoi Portal (open questions 1 and 2) |
-| FRs covered | `FR-02-03`. Calls: FR-02-02 (UC-07), FR-02-04 (UC-13), FR-02-05 (UC-17) |
+| Lanes | iHanoi Alert Module · Hanoi Portal (external system) |
+| Inputs | Context Diagram v3 plus Flow-11 to Hanoi Portal (added) · Use Case Diagram v3 (UC-08 to UC-07, UC-08 to UC-09 [confidence > 0.9], UC-08 to UC-13 [confidence ≤ 0.9], UC-13 to UC-17, UC-17 to UC-08; UC-01 calls UC-08 as described in the SD) · Sequence v3: SQ-11, SQ-16 (SQ-08 to SQ-10 via UC-07, SQ-13 to SQ-15 via UC-13) · Architecture/ADR: ADR-001, ADR-004 · W1 row FR-02-03 (calls FR-02-02, FR-02-04, FR-02-05) · W4 |
+| Trigger | UC-01 queued a routing job, or UC-17 returned a reviewed report |
+| Preconditions | The report is stored with status Submitted |
+| Success end state | Score above 0.90 with an agency match: UC-09 routes automatically. Otherwise the report is confirmed by UC-13 or UC-17 and delivered to Hanoi Portal. Routed is set only after an acknowledgement |
+| Failure end state(s) | Invalid AI result, missing agency match, unconfirmed category or failed delivery keep the report Submitted in a queue |
+| FRs covered | `FR-02-03`, `FR-02-04`, `FR-02-05` · system requirement SYS-08 |
 | Business rules applied | BR-01 and BR-02: confidence threshold 0.9 (FR-02-03) |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Owner B (Nguyễn Tương Như) |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph SYS["iHanoi Alert Module"]
-    start1(( ))
-    s0["Call: AI Classification and Confidence Scoring (AD-UC-07, FR-02-02)"]
-    d1{"Confidence score above 0.9?"}
-    s1["Call: Auto-route report (AD-UC-09, FR-02-03)"]
-    s3["Call: LGSP Cross-Verification (AD-UC-13, which calls AD-UC-17 if not confirmed) (FR-02-04, FR-02-05)"]
-    s2["Route report to Hanoi Portal for manual classification (FR-02-03)"]
-    o2[/"Report [Routed]"/]
-    s4["Call: Record audit entry for the status change (AD-UC-15, FR-04-03)"]
-    n1["[NEEDS CLARIFICATION: what happens when no agency matches the category?]"]
-    stop1((( )))
-    stop2((( )))
+  subgraph L0["iHanoi Alert Module"]
+    start(( ))
+    a1["Call UC-07 for category and score"]
+    d2{"UC-07 returned no valid result?"}
+    a3["Report already queued by UC-07 for UC-17"]
+    e4(["Outcome: In review queue, Submitted"])
+    d5{"Score and agency match?"}
+    a6["Call UC-09 auto route"]
+    e7(["Outcome: UC-09 delivers and sets Routed"])
+    a8["Queue UC-17 review with reason no agency match"]
+    e9(["Outcome: In review queue, Submitted"])
+    a10["Call UC-13 LGSP cross-check"]
+    d11{"UC-13 result?"}
+    a12["Take the confirmed category"]
+    a13["UC-13 has handed the report to UC-17 for review"]
+    d14{"Reviewer decision?"}
+    e15(["Outcome: Submitted in queue, no route"])
+    a16["Take the verified category"]
+    a17["Send the report to Hanoi Portal with a delivery ID"]
+    d18{"no acknowledgement and fewer than 4 attempts were made?"}
+    a19["Resend with the same delivery ID after 1, 5 or 15 min"]
+    d20{"Portal acknowledgement?"}
+    a21["Move the item to the HPC operator queue"]
+    e22(["Outcome: Submitted in operator queue, never Routed"])
+    a24["Set Routed and write the audit event in one transaction"]
+    d25{"Portal classification result?"}
+    a26["Create an overdue item for the HPC operator, no agency is guessed"]
+    e27(["Outcome: Routed, overdue operator item"])
+    a29["Store the mapping and audit it"]
+    e30(["Outcome: Routed, mapping stored"])
   end
-  subgraph HP["Hanoi Portal (external system)"]
-    p1["Receive report for manual classification"]
-    c1["[NEEDS CLARIFICATION: what happens after manual classification at Hanoi Portal?]"]
+  subgraph L1["Hanoi Portal (external system)"]
+    a23["Acknowledgement"]
+    a28["Category, agency and delivery ID"]
   end
-  start1 --> s0 --> d1
-  d1 -->|"[score above 0.9]"| s1 --> stop1
-  s1 -.-> n1
-  d1 -->|"[score 0.9 or below]"| s3 --> s2 --> o2 --> s4 --> p1 --> c1 --> stop2
-  classDef nc stroke-dasharray: 4 3
-  class n1,c1 nc
+  start --> a1
+  a1 --> d2
+  d2 -->|"UC-07 returned no valid result"| a3
+  a3 --> e4
+  d2 -->|"otherwise"| d5
+  d5 -->|"score above 0.90 and the directory matches an agency"| a6
+  a6 --> e7
+  d5 -->|"score above 0.90 but no agency matches"| a8
+  a8 --> e9
+  d5 -->|"score 0.90 or lower"| a10
+  a10 --> d11
+  d11 -->|"LGSP confirms the category"| a12
+  d11 -->|"unconfirmed, stale, timed out or LGSP not deployed"| a13
+  a13 --> d14
+  d14 -->|"reviewer chooses Cannot verify"| e15
+  d14 -->|"reviewer confirms the category"| a16
+  a12 --> a17
+  a16 --> a17
+  a17 --> d18
+  d18 -->|"no acknowledgement and fewer than 4 attempts were made"| a19
+  a19 -->|"next attempt"| d18
+  d18 -->|"acknowledged or attempts used"| d20
+  d20 -->|"no acknowledgement after 4 attempts"| a21
+  a21 --> e22
+  d20 -->|"Portal acknowledges with delivery ID, receiver ID and time"| a23
+  a23 --> a24
+  a24 --> d25
+  d25 -->|"no classification result within 24 h"| a26
+  a26 --> e27
+  d25 -->|"classification result with the same delivery ID within 24 h"| a28
+  a28 --> a29
+  a29 --> e30
+  classDef final stroke-width:3px
+  class e4,e7,e9,e15,e22,e27,e30 final
 ```
 
-Reading notes:
+Main flow (all decisions take their main branch):
 
-- The threshold follows FR-02-03: above 0.9 is auto-route, 0.9 or below is manual. The boundary value 0.90 takes the manual branch.
-- UC-09 (auto-route) is a called use case with its own diagram, AD-UC-09. It sets the status Routed, starts the geofenced alert (UC-04) and records the audit entry.
-- On the manual path UC-13 (LGSP cross-verification) runs first and calls UC-17 (human verification) when LGSP does not confirm the category. UC-13 and UC-17 only return a result; UC-08 does the final routing to Hanoi Portal (SQ-16).
-- Both paths set the status Routed; there is no separate "Routed to Hanoi Portal" status.
-- Hanoi Portal is an external system (Context Flow-11).
+1. Call UC-07 for category and score
+2. Call UC-09 auto route
+3. Outcome: UC-09 delivers and sets Routed
 
 ## 2. Node trace
 
-| Node | Kind | Text | Traces to |
-| :---- | :---- | :---- | :---- |
-| s0 | Call | AI classification and confidence scoring (AD-UC-07) | FR-02-02 (UC-08 to UC-07 include) |
-| d1 | Decision | Confidence score above 0.9? | FR-02-03 (BE row), alt in Sequence v3 |
-| s1 | Call | Auto-route report (AD-UC-09) | FR-02-03 (UC-08 to UC-09 [confidence > 0.9]), SQ-11 |
-| s3 | Call | LGSP cross-verification (AD-UC-13; calls AD-UC-17 if not confirmed) | FR-02-04, FR-02-05 (UC-08 to UC-13 [confidence ≤ 0.9]) |
-| s2 | Action | Route report to Hanoi Portal for manual classification | FR-02-03 (BE and INT rows), SQ-16 |
-| o2 | Object | Report [Routed] | FR-01-02 (status value) |
-| s4 | Call | Record audit entry for the status change (AD-UC-15) | FR-04-03 |
-| p1 | Action (Hanoi Portal) | Receive report for manual classification | SQ-16 |
-| n1 | Clarification | No agency matches the category | open question 1 |
-| c1 | Clarification | Step after manual classification | open question 2 |
+| Node | Kind | Lane | Text | Traces to |
+| :---- | :---- | :---- | :---- | :---- |
+| a1 | action | iHanoi Alert Module | Call UC-07 for category and score | FR-02-02 |
+| d2 | decision | iHanoi Alert Module | UC-07 returned no valid result? | D-09 |
+| a3 | action | iHanoi Alert Module | Report already queued by UC-07 for UC-17 | FR-02-05 |
+| e4 | end | iHanoi Alert Module | Outcome: In review queue, Submitted | SYS-08 |
+| d5 | decision | iHanoi Alert Module | Score and agency match? | D-09, AT-03, AT-04 |
+| a6 | action | iHanoi Alert Module | Call UC-09 auto route | FR-02-03 |
+| e7 | end | iHanoi Alert Module | Outcome: UC-09 delivers and sets Routed | SYS-08 |
+| a8 | action | iHanoi Alert Module | Queue UC-17 review with reason no agency match | FR-02-05 |
+| e9 | end | iHanoi Alert Module | Outcome: In review queue, Submitted | SYS-08 |
+| a10 | action | iHanoi Alert Module | Call UC-13 LGSP cross-check | FR-02-04 |
+| d11 | decision | iHanoi Alert Module | UC-13 result? | D-10, AT-17 |
+| a12 | action | iHanoi Alert Module | Take the confirmed category | FR-02-03, FR-02-04, FR-02-05 |
+| a13 | action | iHanoi Alert Module | UC-13 has handed the report to UC-17 for review | FR-02-05 |
+| d14 | decision | iHanoi Alert Module | Reviewer decision? | D-11, AT-05 |
+| e15 | end | iHanoi Alert Module | Outcome: Submitted in queue, no route | SYS-08 |
+| a16 | action | iHanoi Alert Module | Take the verified category | FR-02-03, FR-02-04, FR-02-05 |
+| a17 | action | iHanoi Alert Module | Send the report to Hanoi Portal with a delivery ID | FR-02-03 |
+| d18 | decision | iHanoi Alert Module | no acknowledgement and fewer than 4 attempts were made? | D-12 |
+| a19 | action | iHanoi Alert Module | Resend with the same delivery ID after 1, 5 or 15 min | FR-02-03 |
+| d20 | decision | iHanoi Alert Module | Portal acknowledgement? | D-12, AT-06, AT-07 |
+| a21 | action | iHanoi Alert Module | Move the item to the HPC operator queue | FR-02-03 |
+| e22 | end | iHanoi Alert Module | Outcome: Submitted in operator queue, never Routed | SYS-08 |
+| a23 | action | Hanoi Portal (external system) | Acknowledgement | FR-02-03 |
+| a24 | action | iHanoi Alert Module | Set Routed and write the audit event in one transaction | FR-04-03 |
+| d25 | decision | iHanoi Alert Module | Portal classification result? | D-31, AT-19 |
+| a26 | action | iHanoi Alert Module | Create an overdue item for the HPC operator, no agency is guessed | FR-02-03 |
+| e27 | end | iHanoi Alert Module | Outcome: Routed, overdue operator item | SYS-08 |
+| a28 | action | Hanoi Portal (external system) | Category, agency and delivery ID | FR-02-03 |
+| a29 | action | iHanoi Alert Module | Store the mapping and audit it | FR-04-03 |
+| e30 | end | iHanoi Alert Module | Outcome: Routed, mapping stored | SYS-08 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-| Branch | Given | When | Then |
-| :---- | :---- | :---- | :---- |
-| d1 [score above 0.9] | Alert AL-0701 classified "Fallen tree", confidence 0.95 | Routing runs | UC-09 is called: the report is auto-routed to the specialized agency under HPC (status Routed) |
-| d1 [score 0.9 or below] | Alert AL-0702 classified "Pollution", confidence 0.85 | Routing runs | LGSP cross-verification runs (AD-UC-13), then the report is routed to Hanoi Portal for manual classification; status Routed; audit entry recorded |
-| d1 boundary | Alert AL-0703 classified "Flooding", confidence exactly 0.90 | Routing runs | 0.90 is not above 0.9: manual branch, as for 0.85 |
-| d1 boundary | Alert AL-0704 classified "Flooding", confidence 0.91 | Routing runs | Auto-route branch (UC-09), as for 0.95 |
+Every use case has one main path, alternative paths and exception paths. This diagram has 3 main, 3 alternative and 7 exception guards. The example column gives the boundary value to test.
+
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Exception | UC-07 returned no valid result | Timeout or malformed answer | In review queue, Submitted | D-09 |
+| Main | score above 0.90 and the directory matches an agency | Score 0.91 with a matching agency | UC-09 delivers and sets Routed | D-09, AT-04 |
+| Exception | score above 0.90 but no agency matches | Score 0.91, directory has no agency | In review queue, Submitted | D-09, AT-04 |
+| Alternative | score 0.90 or lower | Score exactly 0.90 goes the manual way | Submitted in queue, no route | D-09, AT-03 |
+| Alternative | LGSP confirms the category | Snapshot confirms the category | continues with the next step | D-10 |
+| Exception | unconfirmed, stale, timed out or LGSP not deployed | Snapshot 27 h old, or Could scope not shipped | Submitted in queue, no route | D-10, AT-17 |
+| Exception | reviewer chooses Cannot verify | Reason saved | Submitted in queue, no route | D-11, AT-05 |
+| Alternative | reviewer confirms the category | Verified by HPC_REVIEWER | continues with the next step | D-11 |
+| Exception | no acknowledgement and fewer than 4 attempts were made | Retries 1, 5 and 15 min after the first send | continues with the next step | D-12 |
+| Exception | no acknowledgement after 4 attempts | Four attempts, no acknowledgement | Submitted in operator queue, never Routed | D-12, AT-06 |
+| Main | Portal acknowledges with delivery ID, receiver ID and time | Acknowledgement on the second attempt | continues with the next step | D-12, AT-07 |
+| Exception | no classification result within 24 h | Result at 24 h 1 min | Routed, overdue operator item | D-31, AT-19 |
+| Main | classification result with the same delivery ID within 24 h | Result at 23 h | Routed, mapping stored | D-31 |
 
 ## 4. Object states used
 
-| Object | States in this diagram | Full state list (all diagrams) |
-| :---- | :---- | :---- |
-| Report | Routed (set by s2 on the manual path; set by UC-09 on the auto path) | Submitted, Routed, In Progress, Resolved (W1 FR-01-02) |
+Report: Submitted to Routed (only after acknowledgement). The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-| Actor action | Screen ID |
+None. This use case is a system step or an API (see [screen-list](../external-design/screen-list.md), use cases without a screen).
+
+## 6. Decisions and assumptions applied
+
+| ID | Rule |
 | :---- | :---- |
-| None for the routing itself (system-triggered). The receiving side is a screen of the agency or of Hanoi Portal | n/a |
+| D-09 | The 0.90 score is a **team routing policy parameter**, not an asserted AI-model default |
+| D-10 | LGSP cross-check is a Could enhancement |
+| D-11 | Reviewer sees AI evidence and LGSP provenance |
+| D-12 | Auto route or Hanoi Portal handoff uses an idempotent delivery ID |
+| D-13 | Agency and police lookup uses the versioned agency/station directory, category + geographic service area, then the nearest eligible station by distance |
+| D-31 | Hanoi Portal acknowledgement means the report entered its manual-classification queue, so it may become Routed |
 
-## 6. Open questions and decisions
-
-| # | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | [NEEDS CLARIFICATION: what happens when no specialized agency matches the category? W1 FR-02-03-INT covers the agency directory but gives no rule for a missing match] | Yes | Node n1 kept in diagram |
-| 2 | [NEEDS CLARIFICATION: what happens after manual classification at Hanoi Portal? Is the result sent back to the module?] | Yes | Node c1 kept in diagram |
-| 3 | Does the geofenced alert (UC-04) also run on the manual path? SQ-12 sits inside the auto-route branch | No | Auto-route branch only (AD-UC-09) |
-| 4 | FR-02-04 (Could) supplies the LGSP result for UC-13. If it is not built, what does UC-08 do for scores of 0.9 or below? | No | FR-02-03 alone routes them to Hanoi Portal; UC-13 and UC-17 are inserted when FR-02-04 is built (see AD-UC-17 question 5) |
-
-Decisions (basis in the project files):
-
-| # | Decision | Basis |
-| :---- | :---- | :---- |
-| 1 | UC-08 owns the final routing. UC-13 and UC-17 return a result to UC-08 | Use Case Diagram (UC-17 to UC-08); SQ-16 |
-| 2 | UC-09 is a called use case with its own diagram. UC-08 does not repeat its steps | Use Case Diagram (UC-08 to UC-09) |
-| 3 | Both paths set the status Routed | FR-01-02 status list; no fifth status |
-| 4 | Hanoi Portal is an external system with its own lane | Context Flow-11 (added); SQ-16 |
-| 5 | The audit entry is one call step to AD-UC-15 | BR-04; FR-04-03 |
+Acceptance cases from the baseline: AT-04, AT-03, AT-17, AT-05, AT-06, AT-07, AT-19 (see [design-baseline](../architecture/design-baseline.md) section F).
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | Pass (d1: 2 guards) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | n/a, no fork |
-| Every system action cites an FR or a called use case | Pass: s0, s1, s2, s3, s4 cite FR-02-02, FR-02-03, FR-02-04/05 or FR-04-03; external-lane and clarification nodes are not system actions |
-| Every FR of this use case appears in the diagram | 1 of 1 (FR-02-03). FR-02-02, FR-02-04, FR-02-05 and FR-04-03 are call steps |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass: "iHanoi Alert Module" and "HPC & Government Agencies" (in AD-UC-09) match the Context Diagram; "Hanoi Portal" is the external entity added as Flow-11 |
-| Related sequence diagram uses the same names and FR IDs | Pass: SQ-11 and SQ-16 use the same FR IDs; alt [confidence > 0.9] is decision d1; SQ-13 to SQ-15 are inside AD-UC-13 |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 16 actions, 7 decisions, 7 end states, 33 edges |
+| Branch minimums | 3 main, 3 alternative, 7 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |

@@ -1,114 +1,170 @@
-# Activity Diagram: AD-UC-16 Manage System Integration & API Access
+# Activity Diagram: AD-UC-16 Manage integration and API access
+
+> Generated from one flow model together with [SD-UC-16](../use-case/SD-UC-16.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-16` |
-| Use case | `UC-16 Manage System Integration & API Access` |
+| Use case | `UC-16 Manage integration and API access` |
 | Feature | `F-05 Platform Integration & Access` (W0 Table 2) |
 | Priority | Must (W4 R1; W1 initial Must; FR-05-01, FR-05-02) |
 | Primary actor | Technology Partners, e.g. Viettel (ACT-P1) |
 | Owner | Owner E (Vân Thuỷ) |
-| Lanes | Technology Partners · iHanoi Alert Module (ONE lane). No external-system lane (no external system acts in this use case) |
-| Inputs (L3-L5) | Context Diagram v3 (Technology Partners, Flow-05, Flow-06) · Use Case Diagram v3 (Technology Partners to UC-16) · Sequence: none exists for UC-16 (SQ-03 shows the API Gateway step, FR-05-01-INT) · Architecture/ADR: ADR-002 · W1 rows FR-05-01, FR-05-02 · W4 |
-| Trigger | A technology partner requests API access to the Alert Module |
-| Preconditions | The partner exists as a registered party with credentials and an assigned role (how this is registered is not covered by an FR, see open question 3\) |
-| Success end state | The partner is authenticated, its role permits the function, and the integration endpoints defined for the Alert Module are exposed to it |
-| Failure end state(s) | (a) Authentication fails: behaviour not defined (open question 1). (b) Role does not permit the function: access is denied |
-| FRs covered | `FR-05-01`, `FR-05-02` |
+| Lanes | Technology Partners (ACT-P1) · iHanoi Alert Module |
+| Inputs | Context Diagram v3 (Technology Partners, Flow-05, Flow-06) · Use Case Diagram v3 (Technology Partners to UC-16) · Sequence: none exists for UC-16 (SQ-03 shows the API Gateway step, FR-05-01-INT) · Architecture/ADR: ADR-002 · W1 rows FR-05-01, FR-05-02 · W4 |
+| Trigger | A technology partner calls an endpoint of the API v1 |
+| Preconditions | The partner holds a credential with endpoint scopes |
+| Success end state | Authenticated, authorised calls return a scoped response; every denial returns no case data |
+| Failure end state(s) | 401, 403, 429, 422 and 503 follow D-22 and carry a stable code, a safe message and a correlation ID |
+| FRs covered | `FR-05-01`, `FR-05-02` · system requirement SYS-16 |
 | Business rules applied | BR-10 partners must be authenticated before the module exposes integration endpoints (FR-05-01); BR-05 role-based access (FR-05-02) |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Owner E (Vân Thuỷ) |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph TP["Technology Partners"]
-    start1(( ))
-    a1("Request API access")
-    a2("Use integration endpoints")
-    stop1((( )))
+  subgraph L0["Technology Partners (ACT-P1)"]
+    start(( ))
+    a1["Call GET /integrations/v1/events with a credential"]
+    a3["429 with Retry-After and no case data"]
+    a6["401 with no case data"]
+    a9["403 with no case data"]
+    a15["503 retryable"]
+    a18["422 with field codes"]
+    a21["200 with an empty list"]
+    a24["200 with the scoped response"]
   end
-  subgraph SYS["iHanoi Alert Module"]
-    s1("Authenticate partner request (FR-05-01)")
-    d1{"Request authenticated?"}
-    s2("Check role of the partner (FR-05-02)")
-    d2{"Role permits the function?"}
-    s3("Expose integration endpoints (FR-05-01)")
-    s4("Deny access (FR-05-02)")
-    nc1("[NEEDS CLARIFICATION: what happens when authentication fails?]")
-    stop2((( )))
-    stop3((( )))
+  subgraph L1["iHanoi Alert Module"]
+    d2{"Gateway checks?"}
+    a4["Audit the security event"]
+    e5(["Outcome: Throttled, no data"])
+    a7["Audit the security event"]
+    e8(["Outcome: Rejected, no data"])
+    a10["Audit the security event"]
+    e11(["Outcome: Denied, no data"])
+    a12["Forward the scoped request with correlation ID"]
+    d13{"Backend result?"}
+    a14["Error without sensitive detail"]
+    e16(["Outcome: Retryable error"])
+    a17["Validation error"]
+    e19(["Outcome: Rejected, no data"])
+    a20["Empty scoped list"]
+    e22(["Outcome: Empty list delivered"])
+    a23["Scoped response"]
+    e25(["Outcome: Scoped data delivered"])
   end
-  start1 --> a1 --> s1 --> d1
-  d1 -->|"[authenticated]"| s2 --> d2
-  d1 -->|"[not authenticated]"| nc1 --> stop2
-  d2 -->|"[role permits]"| s3 --> a2 --> stop1
-  d2 -->|"[role does not permit]"| s4 --> stop3
+  start --> a1
+  a1 --> d2
+  d2 -->|"more than 60 calls in one minute from this credential"| a3
+  a3 --> a4
+  a4 --> e5
+  d2 -->|"credential missing, invalid or expired"| a6
+  a6 --> a7
+  a7 --> e8
+  d2 -->|"endpoint scope or active role is insufficient"| a9
+  a9 --> a10
+  a10 --> e11
+  d2 -->|"credential valid and scope sufficient"| a12
+  a12 --> d13
+  d13 -->|"backend unavailable"| a14
+  a14 --> a15
+  a15 --> e16
+  d13 -->|"input is invalid"| a17
+  a17 --> a18
+  a18 --> e19
+  d13 -->|"no event matches the filter"| a20
+  a20 --> a21
+  a21 --> e22
+  d13 -->|"request processed"| a23
+  a23 --> a24
+  a24 --> e25
+  classDef final stroke-width:3px
+  class e5,e8,e11,e16,e19,e22,e25 final
 ```
 
-Reading notes:
+Main flow (all decisions take their main branch):
 
-- FR-05-01 and FR-05-02 are written as WHEN rules, not IF-THEN. The two decisions come from "authenticate" (pass or fail) and "permit or deny" in the EARS text.  
-- FR-05-01 says nothing about a failed authentication, so that branch ends in a `[NEEDS CLARIFICATION]` node instead of an invented behaviour.  
-- `stop1` is success, `stop2` is an authentication failure and `stop3` is access denied.  
-- FR-05-03 (automatic deployment to staging, source CVCA "Build" P1 to O4) is not drawn: it has no UC-16 trace and is not a step of an API-access flow (open question 4).
+1. Call GET /integrations/v1/events with a credential
+2. Forward the scoped request with correlation ID
+3. Scoped response
+4. 200 with the scoped response
+5. Outcome: Scoped data delivered
 
 ## 2. Node trace
 
-| Node | Kind | Text | Traces to |
-| :---- | :---- | :---- | :---- |
-| s1 | Action | Authenticate partner request | FR-05-01 |
-| d1 | Decision | Request authenticated? | FR-05-01 |
-| s2 | Action | Check role of the partner | FR-05-02 |
-| d2 | Decision | Role permits the function? | FR-05-02 |
-| s3 | Action | Expose integration endpoints | FR-05-01 |
-| s4 | Action | Deny access | FR-05-02 |
-| nc1 | Clarification | What happens when authentication fails? | none (open question 1\) |
-| a1, a2 | Actor actions (partner lane) | Request API access; Use integration endpoints | UC-16 (actor steps, no FR needed) |
+| Node | Kind | Lane | Text | Traces to |
+| :---- | :---- | :---- | :---- | :---- |
+| a1 | action | Technology Partners (ACT-P1) | Call GET /integrations/v1/events with a credential | FR-05-01, FR-05-02 |
+| d2 | decision | iHanoi Alert Module | Gateway checks? | D-21, AT-13, D-22 |
+| a3 | action | Technology Partners (ACT-P1) | 429 with Retry-After and no case data | FR-05-01, FR-05-02 |
+| a4 | action | iHanoi Alert Module | Audit the security event | FR-05-01, FR-05-02, FR-04-03 |
+| e5 | end | iHanoi Alert Module | Outcome: Throttled, no data | SYS-16 |
+| a6 | action | Technology Partners (ACT-P1) | 401 with no case data | FR-05-01, FR-05-02 |
+| a7 | action | iHanoi Alert Module | Audit the security event | FR-05-01, FR-05-02, FR-04-03 |
+| e8 | end | iHanoi Alert Module | Outcome: Rejected, no data | SYS-16 |
+| a9 | action | Technology Partners (ACT-P1) | 403 with no case data | FR-05-01, FR-05-02 |
+| a10 | action | iHanoi Alert Module | Audit the security event | FR-05-01, FR-05-02, FR-04-03 |
+| e11 | end | iHanoi Alert Module | Outcome: Denied, no data | SYS-16 |
+| a12 | action | iHanoi Alert Module | Forward the scoped request with correlation ID | FR-05-01, FR-05-02 |
+| d13 | decision | iHanoi Alert Module | Backend result? | D-21, A-23, D-22 |
+| a14 | action | iHanoi Alert Module | Error without sensitive detail | FR-05-01, FR-05-02 |
+| a15 | action | Technology Partners (ACT-P1) | 503 retryable | FR-05-01, FR-05-02 |
+| e16 | end | iHanoi Alert Module | Outcome: Retryable error | SYS-16 |
+| a17 | action | iHanoi Alert Module | Validation error | FR-05-01, FR-05-02 |
+| a18 | action | Technology Partners (ACT-P1) | 422 with field codes | FR-05-01, FR-05-02 |
+| e19 | end | iHanoi Alert Module | Outcome: Rejected, no data | SYS-16 |
+| a20 | action | iHanoi Alert Module | Empty scoped list | FR-05-01, FR-05-02 |
+| a21 | action | Technology Partners (ACT-P1) | 200 with an empty list | FR-05-01, FR-05-02 |
+| e22 | end | iHanoi Alert Module | Outcome: Empty list delivered | SYS-16 |
+| a23 | action | iHanoi Alert Module | Scoped response | FR-05-01, FR-05-02 |
+| a24 | action | Technology Partners (ACT-P1) | 200 with the scoped response | FR-05-01, FR-05-02 |
+| e25 | end | iHanoi Alert Module | Outcome: Scoped data delivered | SYS-16 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-| Branch | Given | When | Then |
-| :---- | :---- | :---- | :---- |
-| d1 \[authenticated\] | A Viettel integration account with valid credentials | It sends a request for API access | The module accepts the authentication and goes on to the role check |
-| d1 \[not authenticated\] | A request with an invalid or expired credential | It is sent to the module | \[NEEDS CLARIFICATION: no FR defines the outcome, see open question 1\] |
-| d2 \[role permits\] | An authenticated partner whose role allows an integration endpoint defined for the Alert Module | It requests that endpoint | The integration endpoints are exposed to the partner |
-| d2 \[role does not permit\] | An authenticated partner (role: Technology Partner) | It calls a function reserved for staff, for example Update Case Status (UC-06, primary actors Police and HPC & Government Agencies) | Access is denied and the activity ends at stop3 |
+Every use case has one main path, alternative paths and exception paths. This diagram has 2 main, 1 alternative and 5 exception guards. The example column gives the boundary value to test.
+
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Exception | more than 60 calls in one minute from this credential | 61st call in a minute | Throttled, no data | D-22 |
+| Exception | credential missing, invalid or expired | Expired credential | Rejected, no data | D-22 |
+| Exception | endpoint scope or active role is insufficient | Credential without events scope | Denied, no data | D-21, AT-13 |
+| Main | credential valid and scope sufficient | 60th call in the minute | continues with the next step | D-21, D-22 |
+| Exception | backend unavailable | 503 from the backend | Retryable error | D-22 |
+| Exception | input is invalid | Unknown filter value | Rejected, no data | D-22 |
+| Alternative | no event matches the filter | Filter with zero matches | Empty list delivered | D-21, A-23 |
+| Main | request processed | Scoped events returned | Scoped data delivered | D-21 |
 
 ## 4. Object states used
 
-| Object | States in this diagram | Full state list (all diagrams) |
-| :---- | :---- | :---- |
-| none | none | W1 names report statuses Submitted / Routed / In Progress / Resolved (FR-01-02) and the sequence uses Received (SQ-07); nothing in UC-16 changes a status |
+Case: read only for partners. The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-None: this is a system-to-system flow; partners use the API, not a screen.
+None. This use case is a system step or an API (see [screen-list](../external-design/screen-list.md), use cases without a screen).
 
-## 6. Open questions and decisions
+## 6. Decisions and assumptions applied
 
-| \# | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | \[NEEDS CLARIFICATION: when partner authentication fails, what does the module do (reject only, lock out after repeated failures, write an audit entry per FR-04-03)?\] | Yes | Request is not served and the activity ends (nc1 to stop2) |
-| 2 | \[NEEDS CLARIFICATION: which authentication method is used for partners (API key, token, other)? FR-05-01 only says "authenticate"\] | No | Not shown in the diagram |
-| 3 | \[NEEDS CLARIFICATION: how is a partner registered and given a role, and is that part of UC-16? No FR covers it\] | No | Registration treated as a precondition, not drawn |
-| 4 | \[NEEDS CLARIFICATION: FR-05-03 (CI/CD to staging) comes from CVCA "Build" and is in W0 feature F-05 but has no use case. Does it need its own use case, or stay a non-functional item?\] | No | Not drawn in AD-UC-16 |
-| 5 | \[NEEDS CLARIFICATION: FR-05-01 names "integration endpoints defined for the Alert Module" but W1 does not list them. Which endpoints exist, and which role may use which?\] | Yes (needed for concrete tests) | Test row for \[role permits\] uses a generic endpoint |
+| ID | Rule |
+| :---- | :---- |
+| D-21 | API v1 surface: `POST /alerts`, `GET /alerts`, `GET /alerts/{id}`, `POST /missing-cases`, `POST /missing-cases/{id}/sightings`, `PATCH /cases/{id}/status`, `GET /review-queue`, `POST /review-queue/{id}/decisions`, `GET /cases/{id}/audit`, `GET /sla`, and partner-only `GET /integrations/v1/events` |
+| D-22 | Authentication failure returns 401, insufficient scope 403, stale version 409, invalid input 422, rate limit 429 and transient upstream failure 503 |
+| A-23 (assumption) | A partner request that matches no event returns 200 with an empty list. An empty result is not an error. A 404 would tell one credential whether a record exists that it may not read. |
+
+Acceptance cases from the baseline: AT-13 (see [design-baseline](../architecture/design-baseline.md) section F).
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | Pass (d1: 2 guards; d2: 2 guards) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | n/a, no fork |
-| Every system action cites an FR or a called use case | Pass (s1 to s4 cite FR-05-01 or FR-05-02; nc1 is a clarification node) |
-| Every FR of this use case appears in the diagram | 2 of 2 (FR-05-01, FR-05-02) |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass: "Technology Partners" (Context entity, ACT-P1) and "iHanoi Alert Module" |
-| Related sequence diagram uses the same names and FR IDs | Pass: no sequence diagram for UC-16; SQ-03 (API Gateway, FR-05-01-INT) is consistent with s1 and s3 |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 16 actions, 2 decisions, 7 end states, 26 edges |
+| Branch minimums | 2 main, 1 alternative, 5 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |

@@ -1,131 +1,162 @@
-# Activity Diagram: AD-UC-09 Auto-route report (confidence > 0.9)
+# Activity Diagram: AD-UC-09 Auto-route report to the agency
+
+> Generated from one flow model together with [SD-UC-09](../use-case/SD-UC-09.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-09` |
-| Use case | `UC-09 Auto-route report (confidence > 0.9)` |
+| Use case | `UC-09 Auto-route report to the agency` |
 | Feature | `F-02 AI Classification & Smart Routing` (W0 Table 2) |
 | Priority | Must (W4 R1; W1 initial Must; FR-02-03) |
 | Primary actor | System (routing engine); no human actor |
 | Owner | Owner B (Nguyễn Tương Như) |
-| Lanes | iHanoi Alert Module · HPC & Government Agencies |
-| Inputs (L3-L5) | Context Diagram v3 (entity HPC & Government Agencies) · Use Case Diagram v3 (UC-08 to UC-09 [confidence > 0.9], UC-09 to UC-04) · Sequence v3: SQ-11, SQ-12 · Architecture/ADR: ADR-001 · W0 Table 1 (UC-09), Table 4 (Government Agency & Routing Directory, EIF) · W1 row FR-02-03 (FR-02-03-BE, FR-02-03-INT), calls FR-03-01 · W4 |
-| Trigger | UC-08 calls UC-09 because the confidence score is above 0.9 |
-| Preconditions | The report has a category and a confidence score above 0.9 (FR-02-02); status Submitted |
-| Success end state | The report is auto-routed to the specialized department/agency under HPC, its status is Routed, the agency has received it, the geofenced alert (UC-04) has been started and an audit entry is recorded |
-| Failure end state(s) | No agency matches the category (open question 1) |
-| FRs covered | `FR-02-03` (auto-route branch only; shared with UC-08). Calls: FR-03-01 (UC-04) |
+| Lanes | iHanoi Alert Module · Responsible agency (external system) |
+| Inputs | Context Diagram v3 (entity HPC & Government Agencies) · Use Case Diagram v3 (UC-08 to UC-09 [confidence > 0.9], UC-09 to UC-04) · Sequence v3: SQ-11, SQ-12 · Architecture/ADR: ADR-001 · W0 Table 1 (UC-09), Table 4 (Government Agency & Routing Directory, EIF) · W1 row FR-02-03 (FR-02-03-BE, FR-02-03-INT), calls FR-03-01 · W4 |
+| Trigger | UC-08 found a score above 0.90 and calls UC-09 |
+| Preconditions | The report is Submitted and carries a valid category |
+| Success end state | The agency acknowledges the delivery ID once, the report becomes Routed with an audit event and UC-04 runs when the alert is approved |
+| Failure end state(s) | No agency, rejection or four failed attempts leave the report Submitted in a queue and never claim Routed |
+| FRs covered | `FR-02-03`, `FR-04-03` · system requirement SYS-09 |
 | Business rules applied | BR-01: the threshold 0.9 is decided in UC-08 (AD-UC-08, decision d1); this diagram starts after that decision |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Owner B (Nguyễn Tương Như) |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph SYS["iHanoi Alert Module"]
-    start1(( ))
-    s1("Look up the responsible agency for the category (FR-02-03)")
-    s2("Auto-route report to the specialized department or agency under HPC (FR-02-03)")
-    o1[/"Report [Routed]"/]
-    s3("Call: Record audit entry for the status change (AD-UC-15, FR-04-03)")
-    fk1[" "]
-    s4("Call: Geofenced Alert / Notification (AD-UC-04, FR-03-01)")
-    jn1[" "]
-    n1("[NEEDS CLARIFICATION: what happens when no agency matches the category?]")
-    stop1((( )))
+  subgraph L0["iHanoi Alert Module"]
+    start(( ))
+    a1["Look up the agency by category and geographic service area"]
+    d2{"no active agency for the category and area?"}
+    a3["Queue UC-17 review with reason no agency match"]
+    e4(["Outcome: In review queue, Submitted"])
+    a5["Deliver the report with a delivery ID"]
+    d6{"no acknowledgement and fewer than 4 attempts were made?"}
+    a7["Resend with the same delivery ID after 1, 5 or 15 min"]
+    d8{"Agency answer?"}
+    a10["Queue UC-17 review with the rejection reason"]
+    e11(["Outcome: In review queue, Submitted"])
+    a12["Move the item to the HPC operator queue"]
+    d13{"late acknowledgement with the same delivery ID arrives?"}
+    a15["Apply Routed once with its audit event"]
+    e16(["Outcome: Operator queue, Routed only if acknowledged"])
+    a18["Set Routed and write the audit event in one transaction"]
+    d19{"public_alert_approved is true?"}
+    a20["Call UC-04 geofenced alert"]
+    e21(["Outcome: Report Routed and audited"])
   end
-  subgraph AGY["HPC & Government Agencies"]
-    a1("Receive routed report")
+  subgraph L1["Responsible agency (external system)"]
+    a9["Rejection with reason"]
+    a14["Late acknowledgement"]
+    a17["Acknowledgement"]
   end
-  start1 --> s1 --> s2 --> o1 --> s3 --> fk1
-  fk1 --> a1 --> jn1
-  fk1 --> s4 --> jn1
-  jn1 --> stop1
-  s1 -.-> n1
-  classDef nc stroke-dasharray: 4 3
-  classDef bar fill:#333,stroke:#333
-  class n1 nc
-  class fk1,jn1 bar
+  start --> a1
+  a1 --> d2
+  d2 -->|"no active agency for the category and area"| a3
+  a3 --> e4
+  d2 -->|"otherwise"| a5
+  a5 --> d6
+  d6 -->|"no acknowledgement and fewer than 4 attempts were made"| a7
+  a7 -->|"next attempt"| d6
+  d6 -->|"acknowledged or attempts used"| d8
+  d8 -->|"agency explicitly rejects the delivery"| a9
+  a9 --> a10
+  a10 --> e11
+  d8 -->|"no acknowledgement after 4 attempts"| a12
+  a12 --> d13
+  d13 -->|"late acknowledgement with the same delivery ID arrives"| a14
+  a14 --> a15
+  a15 --> e16
+  d13 -->|"otherwise"| e16
+  d8 -->|"agency acknowledges with delivery ID, receiver ID and time"| a17
+  a17 --> a18
+  a18 --> d19
+  d19 -->|"public_alert_approved is true"| a20
+  a20 --> e21
+  d19 -->|"otherwise"| e21
+  classDef final stroke-width:3px
+  class e4,e11,e16,e21 final
 ```
 
-Reading notes:
+Main flow (all decisions take their main branch):
 
-- The decision "score above 0.9?" is made once, in AD-UC-08 (d1). UC-09 starts after it, so there is no decision here.
-- The agency is found through the Government Agency & Routing Directory (W0 Table 4, EIF; FR-02-03-INT). The directory is data, not a lane.
-- After routing, the agency receives the report and the geofenced alert (UC-04) is started in parallel (Use Case Diagram: UC-09 to UC-04; SQ-12).
-- The audit entry for the change to Routed is a call step to AD-UC-15 (FR-04-03).
-- The manual path (score 0.9 or below) belongs to UC-08.
+1. Look up the agency by category and geographic service area
+2. Deliver the report with a delivery ID
+3. Acknowledgement
+4. Set Routed and write the audit event in one transaction
+5. Outcome: Report Routed and audited
 
 ## 2. Node trace
 
-| Node | Kind | Text | Traces to |
-| :---- | :---- | :---- | :---- |
-| s1 | Action | Look up the responsible agency for the category | FR-02-03 (INT row: agency directory) |
-| s2 | Action | Auto-route report to the specialized department or agency under HPC | FR-02-03 (BE routing rule), SQ-11 |
-| o1 | Object | Report [Routed] | FR-01-02 (status value Routed) |
-| s3 | Call | Record audit entry for the status change (AD-UC-15) | FR-04-03 |
-| fk1, jn1 | Fork, join | Agency receipt and alert run without required order | UC-09 to UC-04 |
-| a1 | Actor action (agency lane) | Receive routed report | Result of FR-02-03 on the agency side; no separate FR |
-| s4 | Call | Geofenced Alert / Notification (AD-UC-04) | FR-03-01 (not copied), SQ-12 |
-| n1 | Clarification | No agency matches the category | open question 1 |
+| Node | Kind | Lane | Text | Traces to |
+| :---- | :---- | :---- | :---- | :---- |
+| a1 | action | iHanoi Alert Module | Look up the agency by category and geographic service area | FR-02-03, FR-04-03 |
+| d2 | decision | iHanoi Alert Module | no active agency for the category and area? | D-13, AT-04 |
+| a3 | action | iHanoi Alert Module | Queue UC-17 review with reason no agency match | FR-02-05 |
+| e4 | end | iHanoi Alert Module | Outcome: In review queue, Submitted | SYS-09 |
+| a5 | action | iHanoi Alert Module | Deliver the report with a delivery ID | FR-02-03, FR-04-03 |
+| d6 | decision | iHanoi Alert Module | no acknowledgement and fewer than 4 attempts were made? | D-12 |
+| a7 | action | iHanoi Alert Module | Resend with the same delivery ID after 1, 5 or 15 min | FR-02-03, FR-04-03 |
+| d8 | decision | iHanoi Alert Module | Agency answer? | A-09, D-12, AT-06 |
+| a9 | action | Responsible agency (external system) | Rejection with reason | FR-02-03, FR-04-03 |
+| a10 | action | iHanoi Alert Module | Queue UC-17 review with the rejection reason | FR-02-05 |
+| e11 | end | iHanoi Alert Module | Outcome: In review queue, Submitted | SYS-09 |
+| a12 | action | iHanoi Alert Module | Move the item to the HPC operator queue | FR-02-03, FR-04-03 |
+| d13 | decision | iHanoi Alert Module | late acknowledgement with the same delivery ID arrives? | D-12, AT-07 |
+| a14 | action | Responsible agency (external system) | Late acknowledgement | FR-02-03, FR-04-03 |
+| a15 | action | iHanoi Alert Module | Apply Routed once with its audit event | FR-04-03 |
+| e16 | end | iHanoi Alert Module | Outcome: Operator queue, Routed only if acknowledged | SYS-09 |
+| a17 | action | Responsible agency (external system) | Acknowledgement | FR-02-03, FR-04-03 |
+| a18 | action | iHanoi Alert Module | Set Routed and write the audit event in one transaction | FR-04-03 |
+| d19 | decision | iHanoi Alert Module | public_alert_approved is true? | D-14 |
+| a20 | action | iHanoi Alert Module | Call UC-04 geofenced alert | FR-03-01 |
+| e21 | end | iHanoi Alert Module | Outcome: Report Routed and audited | SYS-09 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-All values are synthetic test fixtures.
+Every use case has one main path, alternative paths and exception paths. This diagram has 1 main, 2 alternative and 4 exception guards. The example column gives the boundary value to test.
 
-| Branch | Given | When | Then |
-| :---- | :---- | :---- | :---- |
-| Main flow | UC-08 has decided: report AL-0701 "Fallen tree", confidence 0.95 | UC-08 calls UC-09 | The report is routed to the specialized agency under HPC; status Routed; an audit entry is recorded; the agency receives it and a geofenced alert is started |
-| Not invoked below the threshold | Report AL-0702, confidence 0.85 | UC-08 decides | UC-09 is not called (tested in AD-UC-08, decision d1) |
-| No agency match | Category with no entry in the directory | UC-09 looks up the agency | Reaches n1; behaviour needs a client decision (open question 1) |
-
-The agency name in the Then column depends on the directory content (open question 1); no agency name is asserted.
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Exception | no active agency for the category and area | Directory returns no row | In review queue, Submitted | D-13, AT-04 |
+| Exception | no acknowledgement and fewer than 4 attempts were made | Retries at 1, 5 and 15 min | continues with the next step | D-12 |
+| Exception | agency explicitly rejects the delivery | Reject code received | In review queue, Submitted | A-09 |
+| Exception | no acknowledgement after 4 attempts | Four attempts, no answer | Operator queue, Routed only if acknowledged | D-12, AT-06 |
+| Main | agency acknowledges with delivery ID, receiver ID and time | Acknowledgement on the first attempt | continues with the next step | D-12 |
+| Alternative | late acknowledgement with the same delivery ID arrives | Acknowledgement after escalation | continues with the next step | D-12, AT-07 |
+| Alternative | public_alert_approved is true | Approved by HPC before routing | continues with the next step | D-14 |
 
 ## 4. Object states used
 
-| Object | States in this diagram | Full state list (all diagrams) |
-| :---- | :---- | :---- |
-| Report | Routed (set by s2) | Submitted, Routed, In Progress, Resolved (W1 FR-01-02) |
+Report: Submitted to Routed (only after acknowledgement). The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-No screen: the primary actor is the system and the agency lane has no screen defined yet. To be filled in Lesson 8.
+None. This use case is a system step or an API (see [screen-list](../external-design/screen-list.md), use cases without a screen).
 
-| Actor action | Screen ID |
+## 6. Decisions and assumptions applied
+
+| ID | Rule |
 | :---- | :---- |
-| Receive routed report | (Lesson 8, not yet defined) |
+| D-12 | Auto route or Hanoi Portal handoff uses an idempotent delivery ID |
+| D-13 | Agency and police lookup uses the versioned agency/station directory, category + geographic service area, then the nearest eligible station by distance |
+| D-14 | Police receives all missing cases and only ordinary incidents explicitly marked `police_required` by routing policy |
+| D-31 | Hanoi Portal acknowledgement means the report entered its manual-classification queue, so it may become Routed |
+| A-09 (assumption) | An explicit agency rejection is not retried and goes to the reviewer. D-12 retries only silence. Retrying a rejection would repeat the same answer. |
 
-## 6. Open questions and decisions
-
-| # | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | [NEEDS CLARIFICATION: which category maps to which agency, and what happens if no agency matches or the directory cannot be read?] | No for the diagram; yes before acceptance tests with real agency names | Directory treated as a black box; no mapping and no failure branch invented |
-| 2 | [NEEDS CLARIFICATION: W0 Table 3 says legacy manual routing is not carried into the Alert Module, while FR-02-03 routes scores of 0.9 or below to Hanoi Portal for manual classification. Is that the intended fallback?] | No for UC-09; yes for AD-UC-08 | UC-08 follows FR-02-03 as written |
-
-Decisions (basis in the project files):
-
-| # | Decision | Basis |
-| :---- | :---- | :---- |
-| 1 | UC-09 is a called use case and does not repeat the threshold decision | Use Case Diagram (UC-08 to UC-09 [confidence > 0.9]); AD-UC-08 |
-| 2 | UC-09 starts the geofenced alert | Use Case Diagram (UC-09 to UC-04); SQ-12 |
-| 3 | The audit entry on routing is a call step to AD-UC-15 | BR-04; FR-04-03 |
-| 4 | "Specialized agency under HPC" is the lane HPC & Government Agencies; Hanoi Portal is a different destination (AD-UC-08) | FR-02-03; Context Diagram |
-| 5 | Routing itself sets the status Routed | FR-01-02 status list |
+Acceptance cases from the baseline: AT-04, AT-06, AT-07 (see [design-baseline](../architecture/design-baseline.md) section F).
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | n/a, no decision (decision made in AD-UC-08) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | Pass (1 fork, 1 join) |
-| Every system action cites an FR or a called use case | Pass: s1 to s4 cite FR-02-03, FR-04-03 or FR-03-01; the agency action a1 is not a system action |
-| Every FR of this use case appears in the diagram | 1 of 1 (FR-02-03, auto-route branch); the manual branch is in AD-UC-08 |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass: "iHanoi Alert Module" and "HPC & Government Agencies" match the Context Diagram (ACT-G2); no technical lane |
-| Related sequence diagram uses the same names and FR IDs | Pass: SQ-11 (routing) and SQ-12 (alert) use the same FR IDs; the alt [confidence > 0.9] is decision d1 of AD-UC-08 |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 12 actions, 5 decisions, 4 end states, 25 edges |
+| Branch minimums | 1 main, 2 alternative, 4 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |

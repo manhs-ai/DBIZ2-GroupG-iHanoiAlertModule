@@ -1,114 +1,138 @@
-# Activity Diagram: AD-UC-07 AI Classification & Confidence Scoring
+# Activity Diagram: AD-UC-07 AI classification and confidence scoring
+
+> Generated from one flow model together with [SD-UC-07](../use-case/SD-UC-07.md). Every guard below appears word for word in the sequence diagram and on an edge of the diagram, so the two files cannot contradict each other. Cross-use-case rules are in [system-logic](../architecture/system-logic.md). Values are D-xx decisions in [design-baseline](../architecture/design-baseline.md) or labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
 | Field | Value |
 | :---- | :---- |
 | AD ID | `AD-UC-07` |
-| Use case | `UC-07 AI Classification & Confidence Scoring` |
+| Use case | `UC-07 AI classification and confidence scoring` |
 | Feature | `F-02 AI Classification & Smart Routing` (W0 Table 2) |
 | Priority | Must (W4 R1; W1 initial Must; FR-02-02) |
 | Primary actor | System (AI Service); no human actor |
 | Owner | Owner B (Nguyễn Tương Như) |
-| Lanes | iHanoi Alert Module · AI Service (Classification), a separate service behind the Alert Service (ADR-003) |
-| Inputs (L3-L5) | Context Diagram v3 (the AI Service is not an entity) · Use Case Diagram v3 (UC-01 includes UC-07, UC-08 includes UC-07) · Sequence v3: SQ-08, SQ-09, SQ-10 · Architecture/ADR: ADR-003 · W1 row FR-02-02 · W4 |
-| Trigger | UC-08 requests classification of a saved incident report (UC-07 runs once per report, called from UC-08) |
-| Preconditions | The incident report exists in the module with status Submitted |
-| Success end state | The report has a category and a confidence score saved with it |
-| Failure end state(s) | No result from the AI Service: undefined (see Open question 1\) |
-| FRs covered | `FR-02-02` |
+| Lanes | iHanoi Alert Module |
+| Inputs | Context Diagram v3 (the AI Service is not an entity) · Use Case Diagram v3 (UC-01 includes UC-07, UC-08 includes UC-07) · Sequence v3: SQ-08, SQ-09, SQ-10 · Architecture/ADR: ADR-003 · W1 row FR-02-02 · W4 |
+| Trigger | UC-08 asks for a category and score of a stored report |
+| Preconditions | The report is stored with status Submitted |
+| Success end state | A supported category and a score in 0 to 1 are stored with the model version |
+| Failure end state(s) | No valid answer after the immediate retry: no auto route, the report is queued for UC-17 and the failure is logged |
+| FRs covered | `FR-02-02` · system requirement SYS-07 |
 | Business rules applied | None defined |
-| Version / status | v1.1 · Reviewed against the final project files (2026-11-07); peer review by another team pending |
+| Version / status | v2.0 · rebuilt from the flow model on 28/11/2026; independent peer review not recorded |
 | Author | Owner B (Nguyễn Tương Như) |
 
 ## 1. Diagram
 
-Notation: plain `flowchart` with one subgraph per lane. Circle = initial, double circle = final, rounded box = action, diamond = decision, dashed box = open question, thin bar = fork / join.
+Notation: `flowchart` with one subgraph per lane. Rounded stadium with a thick border = end state, diamond = decision, rectangle = action. An edge label is the guard of the branch. `otherwise` is the implicit no branch of an optional or break guard. `next attempt` returns to a retry loop.
 
 ```mermaid
 flowchart TB
-  subgraph SYS["iHanoi Alert Module"]
-    start1(["Start: incident report received and saved"])
-    s1["Send report to AI Service for classification (FR-02-02)"]
-    d1{"Result received from AI Service?"}
-    s2["Save category and confidence score with the report (FR-02-02)"]
-    c1["[NEEDS CLARIFICATION: what happens if the AI Service returns no result or an error?]"]
-    stop1(["End: report classified"])
-    stop2(["End: no result"])
+  subgraph L0["iHanoi Alert Module"]
+    start(( ))
+    d1{"classification already stored for this report version?"}
+    a2["Return the stored category and score"]
+    e3(["Outcome: Stored result reused"])
+    a4["Classify the report, wait up to 10 s"]
+    d5{"no answer within 10 s?"}
+    a6["Classify again, one immediate retry"]
+    d7{"AI result?"}
+    a8["Record the failure and its provenance"]
+    a9["Queue UC-17 review with reason AI unavailable"]
+    e10(["Outcome: No auto route, report in review queue"])
+    a11["Record the malformed answer"]
+    a12["Queue UC-17 review with reason invalid AI result"]
+    e13(["Outcome: No auto route, report in review queue"])
+    a14["Category, score and model version"]
+    a15["Store category, score and provenance"]
+    a16["Return the result to UC-08"]
+    e17(["Outcome: Valid result returned to UC-08"])
   end
-
-  subgraph AI["AI Service (Classification)"]
-    a1["Classify report and return category with confidence score"]
-  end
-
-  start1 --> s1 --> a1 --> d1
-  d1 -->|"[result received]"| s2 --> stop1
-  d1 -->|"[no result received]"| c1 --> stop2
-
-  classDef nc stroke-dasharray: 4 3
-  class c1 nc
+  start --> d1
+  d1 -->|"classification already stored for this report version"| a2
+  a2 --> e3
+  d1 -->|"otherwise"| a4
+  a4 --> d5
+  d5 -->|"no answer within 10 s"| a6
+  a6 --> d7
+  d5 -->|"otherwise"| d7
+  d7 -->|"still no answer after the retry"| a8
+  a8 --> a9
+  a9 --> e10
+  d7 -->|"answer has an unsupported category or a score outside 0 to 1 or not a number"| a11
+  a11 --> a12
+  a12 --> e13
+  d7 -->|"supported category and a score from 0 to 1"| a14
+  a14 --> a15
+  a15 --> a16
+  a16 --> e17
+  classDef final stroke-width:3px
+  class e3,e10,e13,e17 final
 ```
 
-Reading notes:
+Main flow (all decisions take their main branch):
 
-- FR-02-02 has no IF-THEN, so decision d1 only holds the failure question (node c1). It is not backed by an FR.
-- The score is the input of UC-08 (FR-02-03, threshold 0.9). That handoff is drawn in AD-UC-08, not here.
-- UC-07 has two callers on the diagrams: UC-01 (SQ-08) and UC-08 (include). See open question 3\.
+1. Classify the report, wait up to 10 s
+2. Category, score and model version
+3. Store category, score and provenance
+4. Return the result to UC-08
+5. Outcome: Valid result returned to UC-08
 
 ## 2. Node trace
 
-| Node | Kind | Text | Traces to |
-| :---- | :---- | :---- | :---- |
-| s1 | Action | Send report to AI Service for classification | FR-02-02 (L3 FR-02-02-BE), SQ-08 |
-| a1 | Action (AI Service) | Classify report and return category and score | L3 FR-02-02-INT, SQ-09 (external lane, no FR on the node) |
-| d1 | Decision | Result received from AI Service? | none (open question 1\) |
-| s2 | Action | Save category and confidence score with the report | FR-02-02 (L3 FR-02-02-BE), SQ-10 |
-| c1 | Clarification | AI Service failure handling | open question 1 |
+| Node | Kind | Lane | Text | Traces to |
+| :---- | :---- | :---- | :---- | :---- |
+| d1 | decision | iHanoi Alert Module | classification already stored for this report version? | D-09 |
+| a2 | action | iHanoi Alert Module | Return the stored category and score | FR-02-02 |
+| e3 | end | iHanoi Alert Module | Outcome: Stored result reused | SYS-07 |
+| a4 | action | iHanoi Alert Module | Classify the report, wait up to 10 s | FR-02-02 |
+| d5 | decision | iHanoi Alert Module | no answer within 10 s? | D-09 |
+| a6 | action | iHanoi Alert Module | Classify again, one immediate retry | FR-02-02 |
+| d7 | decision | iHanoi Alert Module | AI result? | D-09 |
+| a8 | action | iHanoi Alert Module | Record the failure and its provenance | FR-02-02 |
+| a9 | action | iHanoi Alert Module | Queue UC-17 review with reason AI unavailable | FR-02-05 |
+| e10 | end | iHanoi Alert Module | Outcome: No auto route, report in review queue | SYS-07 |
+| a11 | action | iHanoi Alert Module | Record the malformed answer | FR-02-02 |
+| a12 | action | iHanoi Alert Module | Queue UC-17 review with reason invalid AI result | FR-02-05 |
+| e13 | end | iHanoi Alert Module | Outcome: No auto route, report in review queue | SYS-07 |
+| a14 | action | iHanoi Alert Module | Category, score and model version | FR-02-02 |
+| a15 | action | iHanoi Alert Module | Store category, score and provenance | FR-02-02 |
+| a16 | action | iHanoi Alert Module | Return the result to UC-08 | FR-02-02 |
+| e17 | end | iHanoi Alert Module | Outcome: Valid result returned to UC-08 | SYS-07 |
 
-## 3. Branches and acceptance tests
+## 3. Paths, guards and acceptance tests
 
-| Branch | Given | When | Then |
-| :---- | :---- | :---- | :---- |
-| d1 \[result received\] | Alert AL-0601, text "Fallen tree blocking Nguyen Trai street", photo attached; AI Service available | The module sends the report for classification | The AI Service returns category "Fallen tree" with confidence 0.93; the module saves both with AL-0601 |
-| d1 \[result received\], low score | Alert AL-0602, text "Strange smell near the river" | The module sends the report for classification | The AI Service returns category "Pollution" with confidence 0.62; the module saves both (what 0.62 means is decided in AD-UC-08) |
-| d1 \[no result received\] | Alert AL-0603; AI Service unreachable | The module sends the report for classification | The report has no category or score; the flow ends pending open question 1 |
+Every use case has one main path, alternative paths and exception paths. This diagram has 1 main, 1 alternative and 3 exception guards. The example column gives the boundary value to test.
+
+| Path | Guard | Example or boundary to test | Then (outcome) | Basis |
+| :---- | :---- | :---- | :---- | :---- |
+| Alternative | classification already stored for this report version | Replay of the routing job | Stored result reused | D-09 |
+| Exception | no answer within 10 s | AI answers at 10.1 s | continues with the next step | D-09 |
+| Exception | still no answer after the retry | Two timeouts in a row | No auto route, report in review queue | D-09 |
+| Exception | answer has an unsupported category or a score outside 0 to 1 or not a number | Score 1.01, -0.01 or empty | No auto route, report in review queue | D-09 |
+| Main | supported category and a score from 0 to 1 | Score 0.00, 0.90 or 1.00 | Valid result returned to UC-08 | D-09 |
 
 ## 4. Object states used
 
-| Object | States in this diagram | Full state list (all diagrams) |
-| :---- | :---- | :---- |
-| Report | None | Submitted / Routed / In Progress / Resolved (FR-01-02). |
+Report: Submitted (unchanged). The full status list is Submitted, Routed, In Progress, Resolved (W1 FR-01-02); "Handed to Police" is an event, not a status (D-05).
 
 ## 5. Screens touched
 
-| Actor action | Screen ID |
+None. This use case is a system step or an API (see [screen-list](../external-design/screen-list.md), use cases without a screen).
+
+## 6. Decisions and assumptions applied
+
+| ID | Rule |
 | :---- | :---- |
-| None (system-triggered, no screen) | n/a |
-
-## 6. Open questions and decisions
-
-| # | Question | Blocking? | Default applied |
-| :---- | :---- | :---- | :---- |
-| 1 | [NEEDS CLARIFICATION: what happens if the AI Service returns no result or an error (retry, manual path, wait time)?] | Yes | Node c1 kept in diagram |
-| 2 | Is there a status value for a classified report? FR-01-02 lists none | No | No object state shown |
-
-Decisions (basis in the project files):
-
-| # | Decision | Basis |
-| :---- | :---- | :---- |
-| 1 | The AI Service is a separate service behind the Alert Service. It is drawn as its own lane, as in the Sequence, and is not a Context Diagram entity | ADR-003; SQ-08 to SQ-10 |
-| 2 | UC-07 runs once per report, called by UC-08. AD-UC-01 calls UC-08, not UC-07 | Use Case Diagram (UC-08 includes UC-07); AD-UC-01, AD-UC-08 |
-| 3 | A report flagged as a duplicate by UC-02 is not classified | AD-UC-01 ends at the duplicate notice before UC-08 is called |
+| D-09 | The 0.90 score is a **team routing policy parameter**, not an asserted AI-model default |
 
 ## 7. Verification log
 
 | Check | Result |
 | :---- | :---- |
-| Mermaid syntax | Parsed without error with Mermaid 12.3.0 in Node on 2026-11-07. Visual render on mermaid.live not run |
-| Every decision has guards on all outgoing flows, no overlap, no gap | Pass (d1: 2 guards) |
-| No action has two incoming flows (merge used instead) | Pass: only final, join and merge nodes have several incoming flows |
-| Every fork has a matching join | n/a, no fork |
-| Every system action cites an FR or a called use case | Pass: s1 and s2 cite FR-02-02; clarification and external-lane nodes are not system actions |
-| Every FR of this use case appears in the diagram | 1 of 1 (FR-02-02) |
-| Lane names match Context Diagram v3 and the use case actors; no Web App, API or database lanes | Pass by design: "AI Service (Classification)" is a separate service (ADR-003) and matches the Sequence lifeline; it is not a Context Diagram entity. "iHanoi Alert Module" matches |
-| Related sequence diagram uses the same names and FR IDs | Pass for SQ-08, SQ-09, SQ-10 (same FR IDs: FR-02-02-BE, FR-02-02-INT). The alts in the Sequence (duplicate, confidence 0.9) are not part of these messages |
-| Project conventions applied (actor codes, status Submitted, duplicate rule, audit call, routing ownership) | Pass: see [activity-index.md](activity-index.md) section 2 |
-| Cross-check against the final project files | 2026-11-07: W0, W1, W4, Context, Use Case and Sequence v3, ADR-001 to ADR-005. Peer review by another team: pending |
+| Size | 10 actions, 3 decisions, 4 end states, 19 edges |
+| Branch minimums | 1 main, 1 alternative, 3 exception guards (minimum 1 alternative and 1 exception) |
+| Guards equal in SD and AD | Checked by `tools/verify_design_docs.py` for every use case |
+| Mermaid renders | Checked by `tools/verify_design_docs.py` with `mmdc` |
+| Every end state is reachable and every path ends | By construction of the model and re-checked by the verifier |
+| Lanes use the actor names of the register in [w0-scope](../function-list/w0-scope.md) section 6 | Yes |
+| Independent review | Not performed. The author and the checker are the same team |
