@@ -1,109 +1,82 @@
-# SD-UC-01 — Submit Incident Report
+# SD-UC-01 — Submit incident report
 
-> Lesson 4 · Sources: `UC-01_Submit_Incident_Report_Sequence_Diagram.drawio` (basic flow) and `iHanoi_Alert_Sequence_Diagram_v3.drawio` (full flow, SQ-01…SQ-19). Message senders and receivers were read from arrow positions.
-
-## A. Basic flow (steps 1–8, alt valid / invalid)
-
-Participants: Citizen, iHanoi Mobile App, API Gateway, Alert Service (Backend), Database.
+> One sequence for UC-01. Requirement: FR-01-01, FR-02-01 · SYS-01, SYS-02. Activity: [AD-UC-01](../activity/AD-UC-01.md), which holds the same guards. Cross-use-case rules: [system logic](../architecture/system-logic.md). A call to another use case is a named message, and its internal steps live in that use case's own file. Participants are the components of [architecture §3](../architecture/architecture.md).
 
 ```mermaid
 sequenceDiagram
-  actor C as Citizen
-  participant A as iHanoi Mobile App
-  participant G as API Gateway
-  participant S as Alert Service
-  participant D as Database
-  C->>A: 1. Submit incident report (description, photo/video, GPS)
-  A->>G: 2. POST /alerts
-  G->>S: 3. Authenticate & forward
-  S->>S: 4. Validate report
-  alt Report valid
-    S->>D: 5. Save incident report (status = Submitted)
-    D-->>S: 5.1 Confirmation
-  else Invalid / incomplete
-    S->>S: 5a. Reject report
+  actor CIT as Citizen (ACT-E1)
+  participant APP as CMP-01 iHanoi Mobile App
+  participant GW as CMP-02 API Gateway
+  participant BE as CMP-03 Alert Service
+  participant Q as CMP-04 Review and Delivery Queue
+  participant DB as CMP-06 Database
+  CIT->>APP: Enter description, location and optional media, then tap Send report
+  opt GPS permission denied and the citizen places the pin by hand
+    APP-->>CIT: Ask the citizen to drag the pin on the map
   end
-  S-->>G: 6. Return alertId & status / validation error
-  G-->>A: 7. Return response
-  A-->>C: 8. Show submission result
-```
-
-## B. Full flow (SQ-01…SQ-19)
-
-Participants add AI Service (Classification), Notification Service and LGSP (external).
-
-```mermaid
-sequenceDiagram
-  actor C as Citizen
-  participant A as Mobile App
-  participant G as API Gateway
-  participant S as Alert Service
-  participant AI as AI Service
-  participant D as Database
-  participant N as Notification Service
-  participant L as LGSP
-  C->>A: SQ-01 Submit report
-  A->>G: SQ-02 Send issue data
-  G->>S: SQ-03 Forward request
-  S->>D: SQ-04 Duplicate check (location + time window)
-  alt duplicate found
-    S-->>G: SQ-05 Return duplicate notice (existing alertId, no new record)
-    G-->>A: SQ-06 Show duplicate notice with existing alertId
-  else no duplicate
-    S->>D: SQ-07 Save report (status = Submitted)
-    par confirmation to the citizen
-      S-->>G: SQ-17 Return response (status, alertId)
-      G-->>A: SQ-18 Relay response
-      A-->>C: SQ-19 Show result & status
-    and classification and routing
-      S->>AI: SQ-08 Send for classification
-      AI-->>S: SQ-09 Category + confidence
-      S->>D: SQ-10 Save category & confidence
-      alt confidence > 0.9
-        S->>D: SQ-11 Auto-route to agency under HPC
-        S->>N: SQ-12 Geofenced alert, police notice if needed
-      else 0.9 or below
-        S->>L: SQ-13 Cross-verify with LGSP data
-        L-->>S: SQ-14 Cross-check result
-        S->>D: SQ-15 Flag for human verification if not confirmed
-        S->>D: SQ-16 Route via Hanoi Portal after review
-      end
+  break no GPS fix and no pin, so the location is empty
+    APP-->>CIT: Keep Send disabled and show the location error
+    Note over CIT: Outcome - No request sent, form kept
+  end
+  break media is not JPEG, PNG or MP4, is over 10 MB, over 50 MB or 30 s for video, or more than 3 files
+    APP-->>CIT: Reject the file before upload with a field error
+    Note over CIT: Outcome - No request sent, form kept
+  end
+  break network lost before the acknowledgement arrives
+    APP-->>CIT: Keep the form on the device and show Retry
+    Note over CIT: Outcome - Form kept on device, nothing assumed saved
+  end
+  APP->>GW: POST /alerts with bearer token and idempotency key
+  break bearer token missing, invalid or expired
+    GW-->>APP: 401 with no case data
+    Note over GW: Outcome - Request rejected, no record
+  end
+  GW->>BE: Forward the request with scope, active role and correlation ID
+  break description empty after trim, or over 1,000 characters, or additional details over 500 characters
+    BE-->>APP: 422 with field errors
+    Note over BE: Outcome - Rejected, no record
+  end
+  break idempotency key already used by a stored report
+    BE-->>APP: 200 with the original alert ID
+    Note over BE: Outcome - Original ID returned, no new record
+  end
+  BE->>BE: Call UC-02 duplicate check
+  alt likely duplicate within 100 m, 24 h and similarity 0.85 or more
+    BE-->>APP: 200 with the existing alert ID, no new record
+    Note over BE: Outcome - Duplicate notice, no new record
+  else matching unavailable so uniqueness cannot be assumed
+    BE-->>APP: 503 retryable, nothing saved
+    Note over BE: Outcome - Submission held for retry, no record
+  else no candidate qualifies so the report is unique
+    BE->>BE: Treat the report as unique
+    BE->>DB: Save report as Submitted with its creation audit event in one transaction
+    alt database write fails
+      DB-->>BE: Error, transaction rolled back
+      BE-->>APP: 503 retryable, nothing saved
+      Note over BE: Outcome - No record, entered data kept
+    else saved
+      DB-->>BE: New alert ID
+      BE-->>APP: 201 with alert ID and status Submitted
+      BE->>Q: Queue UC-08 routing job with the alert ID
+      Note over BE: Outcome - Report stored as Submitted, ID returned, routing queued
     end
   end
 ```
 
-### Message trace
+## Participants
 
-| Step | From → To | Message | Function |
-|---|---|---|---|
-| SQ-01 | Citizen → App | Submit report | FR-01-01-FE |
-| SQ-02 | App → Gateway | Send issue data | FR-01-01-BE |
-| SQ-03 | Gateway → Alert Service | Forward request | FR-05-01-INT (gateway); no own FR |
-| SQ-04 | Alert Service → DB | Duplicate check | FR-02-01-BE (NC) |
-| SQ-05 | Alert Service → Gateway | Duplicate notice | FR-02-01-BE |
-| SQ-06 | Gateway → App | Show notice | FR-01-01-FE |
-| SQ-07 | Alert Service → DB | Save report (status = Submitted) | FR-01-01-BE |
-| SQ-08 | Alert Service → AI | Classify | FR-02-02-BE |
-| SQ-09 | AI → Alert Service | Category + confidence | FR-02-02-INT |
-| SQ-10 | Alert Service → DB | Save category | FR-02-02-BE |
-| SQ-11 | Alert Service → DB | Auto-route | FR-02-03-BE |
-| SQ-12 | Alert Service → Notification | Alert / police notice | FR-03-01-BE, FR-03-01-INT, FR-03-02-BE |
-| SQ-13 | Alert Service → LGSP | Cross-verify | FR-02-04-INT |
-| SQ-14 | LGSP → Alert Service | Result | FR-02-04-INT |
-| SQ-15 | Alert Service → DB | Flag for human review | FR-02-05-BE |
-| SQ-16 | Alert Service → DB | Route via Hanoi Portal | FR-02-03-BE, FR-02-03-INT |
-| SQ-17 | Alert Service → Gateway | Return response (right after SQ-07, parallel with SQ-08 to SQ-16) | FR-01-01-BE |
-| SQ-18 | Gateway → App | Relay | no own FR |
-| SQ-19 | App → Citizen | Show result | FR-01-01-FE |
+| Alias | Participant | Architecture reference |
+| :---- | :---- | :---- |
+| CIT | Citizen (ACT-E1) | actor register, [w0-scope](../function-list/w0-scope.md) §6 |
+| APP | CMP-01 iHanoi Mobile App | [architecture §3](../architecture/architecture.md#3-physical-design) |
+| GW | CMP-02 API Gateway | [architecture §3](../architecture/architecture.md#3-physical-design) |
+| BE | CMP-03 Alert Service | [architecture §3](../architecture/architecture.md#3-physical-design) |
+| Q | CMP-04 Review and Delivery Queue | [architecture §3](../architecture/architecture.md#3-physical-design) |
+| DB | CMP-06 Database | [architecture §3](../architecture/architecture.md#3-physical-design) |
 
-## Resolved conventions
-1. **Initial status = Submitted** in both flows (the drawing of the full flow still says "Received").
-2. **Duplicates:** the notice at SQ-05/06 ends the submission: no new record is created and the citizen sees the existing alertId (FR-02-01). The "confirm or cancel" choice drawn at SQ-06 is dropped; update the drawing.
-3. **Hanoi Portal** receives manually routed reports (SQ-16); it is a lifeline-less external entity on the context diagram (Flow-11).
+## Trace and branches
 
-4. **Response timing:** the confirmation (SQ-17 to SQ-19) is sent right after SQ-07, in parallel with classification and routing, so the citizen does not wait for human review. Numbering is unchanged. Basis: FR-01-01, [AD-UC-01](../activity/AD-UC-01.md).
-
-## Still open
-1. **Invalid reports:** flow A rejects invalid reports; flow B has no validation step and no FR beyond "validate submission".
-2. **Nothing returns to the app after routing:** the citizen sees status only by polling (FR-01-02); no step updates the app when routing, review or resolution completes.
-3. **Human reviewer and Hanoi Portal** (SQ-15, SQ-16) are not lifelines; both end in a database write.
+- Fragments: 2 alt, 1 opt, 0 loop, 6 break. Guards: 2 main, 3 alternative, 7 exception.
+- Requirement trace: FR-01-01, FR-02-01 → SYS-01, SYS-02 (see the traceability matrix in [architecture §1](../architecture/architecture.md#1-requirements)).
+- Boundary values and expected outcomes for each guard are in [AD-UC-01 §3](../activity/AD-UC-01.md).
+- Each `alt` guard excludes the others at its decision point. An error branch never claims a successful state change (ST-03, ST-04).
