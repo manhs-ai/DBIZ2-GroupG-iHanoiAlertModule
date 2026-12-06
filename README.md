@@ -4,7 +4,10 @@ Project documentation for **Group G**, DBIZ2 Digital Business Project II (VJCBI 
 
 The Alert Module is one module inside the iHanoi city platform. Citizens report incidents (description, photo/video, GPS) or declare missing persons, pets and assets. The module checks for duplicates, classifies each report with AI and routes it to the responsible agency. Police and city agencies handle the cases, and HPC staff monitor SLA performance and the audit trail.
 
-The core routing rule, used in many files: an AI **confidence score above 0.9** is auto-routed to the specialised agency under HPC. A score of **0.9 or below** is cross-checked with LGSP, flagged for human verification if LGSP does not confirm, and routed through Hanoi Portal. Exactly 0.9 takes the manual branch.
+The core routing rule, used in many files: an AI **confidence score above 0.9** is auto-routed to the specialised agency under HPC. A score of **0.9 or below** uses the LGSP cross-check when available, then human verification if unconfirmed, and is routed through Hanoi Portal after an acknowledged handoff. Exactly 0.9 takes the manual branch. [System logic](docs/architecture/system-logic.md) specifies all fallback outcomes for this submission.
+For this submission, the team's complete behavioural choices and acceptance examples are in the [design baseline](docs/architecture/design-baseline.md). It separates original FRs from team-chosen values without leaving implementation branches unspecified.
+
+The [operational contracts](docs/architecture/operational-closures.md) specify the supporting approval, operator-queue, role, preference and configuration actions used by the 17 UC flows. The approval and queue adapters are additional implementation work outside the historical W2 estimate; their external HPC clients are design dependencies, not verified existing services. [External evidence](docs/project/external-evidence.md) distinguishes public facts from team design decisions.
 
 ## Scope at a glance
 
@@ -13,7 +16,7 @@ The core routing rule, used in many files: an AI **confidence score above 0.9** 
 | Use cases | 17 (UC-01 to UC-17) |
 | Features | 5: F-01 Incident & Case Reporting, F-02 AI Classification & Smart Routing, F-03 Alerts & Notifications, F-04 Oversight & Analytics, F-05 Platform Integration & Access |
 | Functions (FR-xx-yy) | 19, split into 31 work items (FE, BE, INT) |
-| Actors | Citizens (ACT-E1), HPC & Government Agencies (ACT-G1), LGSP (ACT-G2), Technology Partners (ACT-P1), Police (ACT-P2) |
+| Actors | Citizens (ACT-E1), HPC & Government Agencies (ACT-G2), LGSP (ACT-O3), Technology Partners (ACT-P1), Police (ACT-P2) |
 | Report statuses | Submitted, Routed, In Progress, Resolved |
 | Currency | VND. Rates, thresholds and AI factors are the class Parameters of the workbook |
 
@@ -24,37 +27,54 @@ Feature owners (W0 Table 2): F-01 Owner A, F-02 Owner B, F-03 Owner C, F-04 Owne
 Each lesson writes into its own folder. This is the target layout; move the files you already have into it.
 
 ```
+README.md
+
+tools/                                  Scripts only, not design documents
+  verify_design_docs.py                 Checks IDs, links, guards and counts
+  generate_drawio.py, update_workbook.py
+  build_traceability.py, build_parameter_register.py,
+  build_image_index.py, drawio_to_text.py   (generate the files marked "generated")
+
 docs/
+  project/                              project-brief, assumptions, revision-log, uc-change-proposals, external-evidence
   context/              Lesson 3      CVCA v3, Context Diagram v3 (.drawio)
   use-case/             Lesson 4      Use Case Diagram v3, Sequence Diagram v3,
                                       UC-01 Sequence Diagram (.drawio)
-  function-list/        Lessons 5-6   FL-Cost_Workshop_Group_G_final.xlsx
+  function-list/        Lessons 5-6   FL-Cost Workshop Group G.xlsx
                                       (W0 to W5, Cash flow and NPV, Capital review)
-  report/               Midterm       Midterm_Report_Final.docx
+                                      w7-deferred-scope-and-adapter-estimate.md (addendum)
+  report/               Midterm       Source map for the unavailable original report
+  architecture/         Lesson 7-8    system-logic, design-baseline, operational-closures,
+                                      traceability-matrix.md and parameter-register.md (generated)
   activity/             Lesson 7      activity-index.md, AD-<UC-ID>.md
   external-design/      Lesson 8      screen-list.md, screen-transition.md, link-design.md (link to the Figma design)
     screens/                          screen-spec-<Screen ID>.md
-      img/
+      img/                            image-index.md (generated text description of every PNG)
         ENG/                          <Screen ID>-en.png (every state of the screen, English)
         VIE/                          <Screen ID>-vi.png (same states, Vietnamese)
+  diagram-text/         generated     Plain-text description of every .drawio file
 ```
 
 ## Read it in this order
 
 | Step | Lesson | File | What it shows |
 | :---- | :---- | :---- | :---- |
-| 1 | L3 | CVCA v3 | Stakeholders and flows BEFORE and AFTER the Alert Module (manual classification replaced by AI classification and auto-routing) |
-| 2 | L3 | Context Diagram v3 | The module as one black box, five external entities, Flow-01 to Flow-10 |
-| 3 | L4 | Use Case Diagram v3 | 17 use cases, five actors, the include and branch relations (UC-08 to UC-09 if above 0.9, to UC-13 if 0.9 or below) |
-| 4 | L4 | UC-01 Sequence Diagram / Sequence Diagram v3 | Messages SQ-01 to SQ-19, with the duplicate and confidence alt branches. Each message names the FR it produces |
-| 5 | L5 | W0_Scope sheet | Use case inventory, features, Won't-have list, data groups |
+| 1 | L3 | [Project brief](docs/project/project-brief.md), [CVCA](docs/context/cvca.md) | Stakeholders and editable BEFORE/AFTER Mermaid flows; the brief embeds the value chain |
+| 2 | L3 | [Context diagram](docs/context/context-diagram.md) and [editable drawing](docs/context/iHanoi_Alert_Context_reconstructed.drawio) | The module as one black box, external entities and Flow-01 to Flow-11 |
+| 3 | L4 | [Use case diagram](docs/use-case/use-case-diagram.md) and [editable drawing](docs/use-case/iHanoi_Alert_Use_Case_reconstructed.drawio) | 17 use cases, five actors and the 0.9 routing branch |
+| 4 | L4 | [Sequence index](docs/use-case/use-case-diagram.md) | 17 one-to-one UC sequence files; preserved SQ-01…SQ-19 aggregate diagram in the legacy file |
+| 5 | L5 | [Workbook](docs/function-list/FL-Cost%20Workshop%20Group%20G.xlsx), W0_Scope and Submission_Alignment | Use case inventory, features, current design reconciliation and estimate boundary |
 | 6 | L5 | W1_FunctionList sheet | Every function with its EARS criterion and work items |
 | 7 | L5-L6 | W2 to W5, CashFlow_NPV, Capital_Review | Costing, cross-review, priorities, handover, cash flow and NPV |
-| 8 | Midterm | Midterm_Report_Final.docx | The corrections applied to the diagrams and workbook, with the ID mapping |
-| 9 | L7 | activity-index.md, then AD-UC-01 to AD-UC-17 | Inputs check against L3-L4, then one activity diagram per use case |
-| 10 | L8 | ui-conventions.md, then screen-list.md | The shared UI rules; the 13 screens (S-F00-01, S-F01-01 to -06, S-F02-01 to -02, S-F03-01 to -02, S-F04-01 to -02), the modals, and the use cases that have no screen |
+| 8 | Midterm | [Revision log](docs/project/revision-log.md) | Corrections, current ID mapping and submission limits; no original `.docx` was supplied |
+| 9 | L7 | [System logic](docs/architecture/system-logic.md), [activity index](docs/activity/activity-index.md), then AD-UC-01 to AD-UC-17 | Branch contract and one activity diagram per use case |
+| 10 | L8 | [UI conventions](docs/external-design/ui-conventions.md), then [screen list](docs/external-design/screen-list.md) | Exact proposed design tokens and the 13 screens, modals, and UCs with no screen |
 | 11 | L8 | screen-transition.md | How each actor moves between screens, one diagram per actor |
 | 12 | L8 | screens/screen-spec-<Screen ID>.md, img/ENG/ and img/VIE/ | One Screen Spec per screen (13), each with a sheet of every state; in English and Vietnamese |
+| 13 | L7-L8 | [Traceability matrix](docs/architecture/traceability-matrix.md) | One lookup from each FR to its UC, SD, AD, screens and tests; gaps listed at the end |
+| 14 | L7-L8 | [Parameter register](docs/architecture/parameter-register.md) | Every threshold, limit and timeout in one table, plus all D-xx and A-xx verbatim |
+| 15 | L5-L6 | [W7: deferred scope and adapter estimate](docs/function-list/w7-deferred-scope-and-adapter-estimate.md) | What FR-03-03 and FR-04-01 being deferred means, the estimate for OC-01/02 and its effect on capacity and NPV |
+| 16 | all | [Diagram text](docs/diagram-text/README.md), [mockup image index](docs/external-design/screens/img/image-index.md) | Plain-text versions of the 21 `.drawio` files and of the 52 PNG mockups |
 
 ## How the files connect
 
@@ -62,13 +82,13 @@ Every file refers to the others by ID and never retells them:
 
 - **UC-xx** use cases (W0 Table 1) are grouped into **F-xx** features (W0 Table 2).
 - **FR-xx-yy** functions (W1) carry the EARS criterion. Work items add a suffix: FR-01-01-FE, -BE, -INT.
-- **SQ-xx** sequence messages name the FR they produce.
+- **SD-UC-xx** files are 1:1 with UCs and cite their FRs; **SQ-xx** are preserved historical aggregate-message IDs.
 - **AD-UC-xx** activity diagrams cite an FR on every system action. A call step to another use case cites the called use case's FR instead of copying its flow.
 - **S-Fxx-nn** screens cite their use cases and FRs, and appear in the screen transitions.
 
 ### Activity diagrams (Lesson 7)
 
-One `AD-UC-xx.md` per use case, written by the owner of its feature. Each file has the same sections: header table, diagram, node trace, branches and acceptance tests, object states, screens touched, open questions, verification log.
+One `AD-UC-xx.md` per use case, written by the owner of its feature. Each file has the same sections: header table, diagram, main flow, node trace, path table (main, alternative, exception), object states, screens touched, decisions and assumptions, verification log. Every AD has an SD with the same guards.
 
 | Files | Feature | Lanes |
 | :---- | :---- | :---- |
@@ -84,24 +104,40 @@ Lane names come from the Context Diagram. There is one system lane, "iHanoi Aler
 
 - Screen IDs follow `S-<feature>-<nn>`, for example S-F01-01 Report an Incident.
 - There is no sign-in screen: sign-in belongs to the core iHanoi platform, which is outside the module.
-- Some use cases deliberately have no screen: UC-04 (push notification only), UC-16 (API only), the system-only use cases, UC-12 (deferred). `screen-list.md` gives the reason for each.
-- Every screen in the list has a Screen Spec, a default wireframe and a state sheet. The specs are still Draft: their open questions are listed in section 9 of each spec.
+- Some use cases deliberately have no screen: UC-16 (API only), the system-only use cases, UC-12 (deferred). UC-04 has an alert-detail screen, S-F03-01. `screen-list.md` gives the reason for each.
+- Every screen in the list has a Screen Spec with a numbered component table (data source, validation, states, interaction, design tokens), screen states, the exception flows of its use cases and an annotated-image check (section 10). Tokens, colours and contrast results are in [ui-conventions](docs/external-design/ui-conventions.md).
+
+## Tools (run from the repository root)
+
+| Script | What it does |
+| :---- | :---- |
+| `python3 tools/verify_design_docs.py` | Checks IDs, links, guards, counts and renders Mermaid when `mmdc` is installed |
+| `python3 tools/generate_drawio.py` | Regenerates the 21 `.drawio` files from the Markdown |
+| `python3 tools/drawio_to_text.py` | Writes `docs/diagram-text/` from the `.drawio` files |
+| `python3 tools/build_traceability.py` | Writes `docs/architecture/traceability-matrix.md` |
+| `python3 tools/build_parameter_register.py` | Writes `docs/architecture/parameter-register.md` |
+| `python3 tools/build_image_index.py` | Writes `docs/external-design/screens/img/image-index.md` |
+| `python3 tools/update_workbook.py` | Aligns the workbook with the Markdown (historical; the W7 sheet and the FR-02-03 text were added on 06/12/2026) |
+
+The three `build_*` files and `diagram-text/` are generated: change the source file, then run the script, rather than editing them by hand.
 
 ## Notation
 
-- Diagrams are Mermaid code blocks. The activity diagrams use `swimlane-beta`, which needs **Mermaid 11.16 or later**. If a diagram does not render in your viewer, paste the block into [mermaid.live](https://mermaid.live).
-- The source diagrams (CVCA, Context, Use Case, Sequence) are `.drawio` files. Open them in diagrams.net.
+- Diagrams are Mermaid code blocks (Mermaid 11 or later). Activity diagrams are `flowchart` with one lane per subgraph. If a diagram does not render in your viewer, paste the block into [mermaid.live](https://mermaid.live). `python3 tools/verify_design_docs.py` renders all of them when `mmdc` is installed.
+- The current CVCA, Context, Use Case and Sequence diagrams have editable reconstructed `.drawio` files. Open them in diagrams.net. `tools/generate_drawio.py` regenerates all 21 files from the Markdown; the historical original files were unavailable.
 - Final nodes may have several incoming flows. Every other node with two or more incoming flows goes through an explicit merge `{" "}`. Every fork has a matching join.
-- `[NEEDS CLARIFICATION: ...]` marks a specification gap that no source file answers. It is not implemented behaviour. Where a default is applied, the open-questions table of that file states it.
+- Every value that the lecturer's material does not give is a labelled assumption A-xx in [assumptions](docs/project/assumptions.md), with its reason. Every behavioural choice is a D-xx in the [design baseline](docs/architecture/design-baseline.md). Changes that add, remove or merge a use case are only proposed, in [uc-change-proposals](docs/project/uc-change-proposals.md).
 
-## Known source-diagram gaps
+## Historical source-diagram gaps and submitted resolution
+
+The bullets below record discrepancies in the uploaded source diagrams. The [design baseline](docs/architecture/design-baseline.md), current UC sequences and activity §8 flows resolve the implementation behaviour for this submission.
 
 These are recorded in the diagrams and in `activity-index.md`, so that nobody has to rediscover them:
 
 - Context Diagram v3 has no entity for the AI Service, the push-notification service or Hanoi Portal, although the sequence diagram uses them. Hanoi Portal is treated as part of HPC & Government Agencies.
 - The Use Case Diagram names the actor "Citizens", the Context Diagram "Citizens & Community Users". The lane uses the Context Diagram name.
 - The sequence diagram calls the first report status "Received". W1 FR-01-02 says Submitted, and the activity diagrams follow W1.
-- The sequence diagram covers UC-01 and the use cases it triggers. UC-03, UC-06, UC-14, UC-15, UC-16 and UC-17 have no sequence diagram of their own.
+- Each UC now has its own `SD-UC-xx.md` sequence file. The original aggregate diagram remains in [legacy orchestration](docs/use-case/legacy-orchestration-SQ-01-19.md), with both Mermaid diagrams intact.
 
 ## Priorities and money
 
