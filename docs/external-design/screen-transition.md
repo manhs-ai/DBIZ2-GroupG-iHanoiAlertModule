@@ -23,6 +23,7 @@ flowchart LR
   S00_01 -->|"taps My reports"| S01_02
   S01_02 -->|"taps a report"| S01_03
   S01_03 -->|"taps back"| S01_02
+  S01_02 -->|"taps Report an incident (list or empty state)"| S01_01
   S01_02 -->|"taps back"| S00_01
   S00_01 -->|"taps Report missing person / pet / asset"| S01_04
   S01_04 -->|"[case created] taps Back to home; or cancels"| S00_01

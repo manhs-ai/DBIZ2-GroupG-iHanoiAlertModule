@@ -9,7 +9,7 @@
 
 ## Before you draw: is Lesson 4 still true?
 
-- [ ] Every row of the Inputs check table has Status "Done", or is logged as an open question.
+- [ ] Every row of the Inputs check table has Status "Done", or is covered by a decision (D-xx) or an assumption (A-xx).
 
 Not complete. `activity-index.md` has no separate Inputs check table. Its findings are in section 6 ("Edits still needed in the source drawings": Use Case Diagram, Context Diagram, Sequence Diagram v3, workbook) and in section 5 (12 blocking questions). They are logged, but the drawings themselves have not been changed. Nothing in this file depends on them except the line UC-01 to UC-08, which is a system call and has no flow here.
 
