@@ -21,7 +21,7 @@
 | FR-01-05 | F-01 | Community sighting assistance | WHEN a missing-person/pet/asset case is active, the system SHALL allow nearby citizens to submit sighting information linked to that case. | UC:UC-11 | Could | EI | 4 |
 | FR-02-01 | F-02 | Detect duplicate reports | WHEN a new incident report is submitted, the system SHALL check for existing reports at the same location within a time window and SHALL flag likely duplicates instead of creating a new record. | UC:UC-02; SEQ:SQ-04, SQ-05 | Must | NC | 0 |
 | FR-02-02 | F-02 | Classify report and score confidence | WHEN an incident report is received, the AI Service SHALL classify it into a category and SHALL return a confidence score with the classification. | UC:UC-07; SEQ:SQ-08, SQ-10 | Must | EI | 4 |
-| FR-02-03 | F-02 | Route report to the responsible agency | WHEN a report has been classified, IF the confidence score is greater than 0.9, THEN the system SHALL auto-route it to the specialized department/agency under HPC; IF the confidence score is 0.9 or below, THEN the system SHALL route it to Hanoi Portal for manual classification. | UC:UC-08; UC:UC-09; SEQ:SQ-11, SQ-16; CVCA: classify & auto route / map & route; CTX:Flow-11 (added) | Must | EI | 4 |
+| FR-02-03 | F-02 | Route report to the responsible agency | WHEN a report has been classified, IF the confidence score is greater than 0.9 AND the directory matches an agency, THEN the system SHALL auto-route it to the specialized department/agency under HPC and SHALL set Routed only after that agency acknowledges; IF the confidence score is greater than 0.9 AND no agency matches, THEN the system SHALL NOT route it and SHALL queue it for human verification (FR-02-05); IF the confidence score is 0.9 or below, THEN the system SHALL first cross-check the category against LGSP (FR-02-04) when the cross-check is available, SHALL queue the report for human verification (FR-02-05) when LGSP does not confirm, and SHALL then route it to Hanoi Portal for manual classification, setting Routed only after Hanoi Portal acknowledges. | UC:UC-08; UC:UC-09; SEQ:SQ-11, SQ-16; CVCA: classify & auto route / map & route; CTX:Flow-11 (added) | Must | EI | 4 |
 | FR-02-04 | F-02 | Cross-verify report against LGSP data | WHEN a report is routed for verification, the system SHALL cross-check it against integrated government data from LGSP using a RAG-based lookup. | UC:UC-13; SEQ:SQ-13, SQ-14; CVCA:O3 'sync data / integrated data' | Should | EQ | 4 |
 | FR-02-05 | F-02 | Escalate to human verification on low confidence | IF the AI confidence score is 0.9 or below AND the LGSP cross-check does not confirm the category, THEN the system SHALL flag the report for human verification before final routing. | UC:UC-17; SEQ:SQ-15 (branch confidence 0.9 or below) | Must | NC | 0 |
 | FR-03-01 | F-03 | Send geofenced alert to nearby citizens | WHEN a report is routed for public attention, the system SHALL notify citizens within the affected geofenced area. | UC:UC-04; SEQ:SQ-12; CVCA: Response & alert O4->E1 | Must | EO | 5 |
@@ -70,6 +70,8 @@
 | FR-05-02-BE | FR-05-02 | BE | Role-based access-control model & permission checks on every endpoint | L | 16 | Yes | Yes |
 | FR-05-03-INT | FR-05-03 | INT | Build CI/CD pipeline and staging environment | L | 16 | Yes | Yes |
 
+> **Revision 06/12/2026 (FR-02-03 EARS).** The original criterion in the workbook read: "IF the confidence score is greater than 0.9, THEN auto-route; IF 0.9 or below, THEN route it to Hanoi Portal for manual classification." It is replaced by the text above so that FR-02-03 matches the submitted flow in [system-logic](../architecture/system-logic.md), [SD-UC-08](../use-case/SD-UC-08.md) and [AD-UC-08](../activity/AD-UC-08.md): LGSP cross-check (FR-02-04) and human verification (FR-02-05) sit between a score of 0.9 or below and the Hanoi Portal handoff, and a score above 0.9 without an agency match goes to review. Boundary rule: exactly 0.90 takes the manual branch (D-09). Work items, sizes and hours are unchanged.
+
 ## 3. Health of the list
 
 | Measure | Value |
@@ -86,7 +88,7 @@ Rows flagged *not precise*: FR-02-01-BE, FR-02-02-INT, FR-02-03-INT, FR-02-04-IN
 ## 4. Things to know before building
 
 - **EARS gaps to close.** FR-02-01 needs a location radius and a time window; FR-02-03 and FR-02-05 must agree on the 0.9 boundary (fixed in W3); FR-02-04 needs the LGSP read mode (daily batch vs real time).
-- **Missing reviewer screen.** FR-02-05 has a BE row only: no screen for the human reviewer is costed (open question #3 in [w5-handover.md](w5-handover.md)).
+- **Reviewer screens.** FR-02-05 has a BE row only in the workbook. The reviewer screens S-F02-01 and S-F02-02 are added and costed by D-01 (decision 3 in [w5-handover.md](w5-handover.md#4-decision-register-for-the-former-workbook-questions)).
 - **No FR covers the gateway relay steps** SQ-03 and SQ-18 on their own; they are folded into FR-05-01-INT.
 - **Rows with no use case:** FR-03-03 (context flow only) and FR-05-03 (CVCA "Build" flow only).
 - **Not covered by any row:** validation-error handling for an invalid report (shown in the simple UC-01 sequence diagram, step 5a) beyond "validate submission" in FR-01-01-BE.

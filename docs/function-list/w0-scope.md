@@ -52,8 +52,8 @@ Recorded here, never dropped silently. The last two rows are W4 deferrals and ar
 | Manual complaint classification & unclear routing | Observed in CVCA 'Before' state (unclear route / slowly response / passive response) | Replaced by automated AI classification & confidence-based routing in the 'After' state — legacy manual routing is not carried into the Alert Module |
 | General iHanoi portal functionality outside the Alert Module | Context Diagram system boundary — box is 'iHanoi Alert Module', not the whole iHanoi platform | Out of scope — the Alert Module is one module integrated into the broader iHanoi platform, not a rebuild of Hanoi Portal or iHanoi's other services |
 | Online payment / tax collection | CVCA financial flow 'Tax' sits between Citizens (E1) and HPC (G2) at governance level | Financial/tax flows are outside the Alert Module boundary — no payment use case appears in the Use Case Diagram |
-| Guidance & service-update notifications (FR-03-03) | W1 source CTX:flow-04; EARS criterion flagged not precise; deferred in W4 | Lowest user impact and the trigger is undefined. Deferred so in-scope effort fits team capacity. Pending client confirmation. |
-| Reports & analytics for HPC / government agencies (FR-04-01) | UC-12; CVCA 'Reports & analytics' O4->G2; deferred in W4 | SLA dashboard (FR-04-02) and audit trail (FR-04-03) already give HPC oversight, so report generation moves to a later release. Pending client confirmation. |
+| Guidance & service-update notifications (FR-03-03) | W1 source CTX:flow-04; EARS criterion flagged not precise; deferred in W4 | Lowest user impact and the trigger is undefined. Deferred so in-scope effort fits team capacity. Pending client confirmation. What "deferred" means and what is needed to enable it: [W7 section 1](w7-deferred-scope-and-adapter-estimate.md#1-deferred-functions). |
+| Reports & analytics for HPC / government agencies (FR-04-01) | UC-12; CVCA 'Reports & analytics' O4->G2; deferred in W4 | SLA dashboard (FR-04-02) and audit trail (FR-04-03) already give HPC oversight, so report generation moves to a later release. Pending client confirmation. What "deferred" means and what is needed to enable it: [W7 section 1](w7-deferred-scope-and-adapter-estimate.md#1-deferred-functions). |
 
 ## 4. Data functions (Table 4)
 
@@ -109,8 +109,12 @@ The workbook has no separate business-rule table. The rules below are extracted 
 - **Initial report status = Submitted** (matches the basic sequence flow, FR-01-01 and the status list in FR-01-02). The full sequence diagram's "Received" is superseded.
 - **Duplicates:** a likely duplicate is flagged and **no new record is created**; the citizen is shown the existing report's alert ID (FR-02-01 as written in the workbook). The "confirm or cancel" choice at SQ-06 in the full sequence drawing is dropped.
 - **Hanoi Portal** is an external entity on the context diagram (Flow-11).
-- **Estimate variance** (−39.5% vs ±30%) is shown as a seventh threshold check, currently REVIEW ([w2-cost.md](w2-cost.md) §6, open question #6 in [w5-handover.md](w5-handover.md)).
+- **Estimate variance** (−39.5% vs ±30%) is shown as a seventh threshold check, currently REVIEW ([w2-cost.md](w2-cost.md) §6, decision 6 in [w5-handover.md](w5-handover.md#4-decision-register-for-the-former-workbook-questions)).
 - **System-only use cases.** UC-02, 07, 08, 09 have no external actor in the diagram; W0 lists "System (…)" as primary actor. Convention kept.
 - **F-03** has 3 L2 rows only because FR-03-03 was added from a single context flow; it is now a Won't.
 
 The source `.drawio` and `.xlsx` files were not changed; the items above need the same edits there (list in [activity-diagrams/activity-index.md](../activity/activity-index.md) §6). The activity diagrams apply the same conventions plus the routing, audit and police-receipt conventions in §2 of that file.
+
+### Supporting operations and scope boundary
+
+[Operational contracts OC-01 to OC-05](../architecture/operational-closures.md) specify the supporting actions needed by the existing 17 UCs. Approval and operator queue endpoints belong to the Alert Module but require authenticated HPC clients; their adapter effort is **not in W2 or the 206.8 person-hour Release 1 estimate**; it is estimated separately in [W7](w7-deferred-scope-and-adapter-estimate.md) (42.8 person-hours). Active-role switching and alert-preference editing belong to core iHanoi. Directory, police-rule and SLA configuration is an HPC data-owner deployment task. These are explicit design boundaries, not claims that those external capabilities already exist. DBIZ3 must confirm the clients and estimate adapter effort before treating Release 1 as implementation-complete.

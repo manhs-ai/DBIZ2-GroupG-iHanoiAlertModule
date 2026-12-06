@@ -70,7 +70,7 @@ Initial → effective: **9 of 19** functions changed. Counts before: Must 14, Co
 | Could share (contingency pool) | 17.1% | 20% | PASS |
 | In-scope effort vs capacity (p-h) | 237.4 | 240 | PASS |
 
-The bottom-up vs function-point variance check (−39.5%, REVIEW) is not on this panel; see [w2-cost.md](w2-cost.md) §6 and open question #6 in [w5-handover.md](w5-handover.md).
+The bottom-up vs function-point variance check (−39.5%, REVIEW) is not on this panel; see [w2-cost.md](w2-cost.md) §6 and decision 6 in [w5-handover.md](w5-handover.md#4-decision-register-for-the-former-workbook-questions).
 
 Expected cost (Must + Should) = **57,640,000 VND**, the figure given to the client and used for NPV in [w6-cash-flow.md](w6-cash-flow.md).
 

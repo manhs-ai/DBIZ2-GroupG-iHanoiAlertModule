@@ -1,6 +1,8 @@
 # W5 — Baseline and handover
 
-> Lesson 5 · Source: `W5_Handover`, `W2_Rollup`, `Parameters`. Outputs: git tag `fl-v1.0`, the business case (sections 1–2), `tasks.md` seed (section 3, risk-first) and one consolidated open-questions table (section 4). The commit message should record that six of seven thresholds pass and the seventh (estimate variance) is REVIEW with the reason given in open question #6 ([w2-cost.md](w2-cost.md) §6).
+> **Submission resolution (28/11/2026):** The question table below records the historical workbook state. The team's final implementation choices are D-01…D-32 in [design-baseline.md](../architecture/design-baseline.md). Its release plan includes the five screen-cost omissions and supersedes the historical “blocking” labels for design purposes. The cash-flow scenario inputs remain labelled assumptions, not verified market facts.
+
+> Lesson 5 · Source: `W5_Handover`, `W2_Rollup`, `Parameters`. Outputs: git tag `fl-v1.0`, the business case (sections 1–2), `tasks.md` seed (section 3, risk-first) and one decision register for the former open points (section 4). The commit message should record that six of seven thresholds pass and the seventh (estimate variance) is REVIEW with the reason given in decision 6 ([w2-cost.md](w2-cost.md) §6).
 
 ## 1. Three scenarios
 
@@ -51,23 +53,21 @@ Risk order 1 = integration (unknowns touched early), 2 = back end, 3 = front end
 
 Risk order puts integrations first: the unknowns must be touched early, not at the end of DBIZ3.
 
-## 4. Open questions
+## 4. Decision register for the former workbook questions
 
-Paste each back into the owning feature's `spec.md`.
+All seven questions of the workbook are closed for this submission. Behavioural decisions are D-xx in the [design baseline](../architecture/design-baseline.md); scenario inputs are labelled assumptions A-xx in [assumptions](../project/assumptions.md).
 
-| # | [NEEDS CLARIFICATION] question | Blocking? | Owning feature | Default applied |
+| # | Former workbook question | Decision | Source | Owning feature |
 |---|---|---|---|---|
-| 1 | [NEEDS CLARIFICATION: what is the source of the 0.9 confidence threshold (policy value or model default)?] | Yes | F-02 | 0.9 as written in FR-02-03 and FR-02-05 EARS |
-| 2 | [NEEDS CLARIFICATION: is LGSP data read as a daily batch or in real time for cross-verification?] | Yes | F-02 | Daily batch sync |
-| 3 | [NEEDS CLARIFICATION: who are the human reviewers (HPC staff roles), and do they need a reviewer screen? FR-02-05 has a BE row only.] | Yes | F-02 | No reviewer screen costed; team decision (see Team must confirm) |
-| 4 | [NEEDS CLARIFICATION: should police be notified for every routed report, or only for missing-person / pet / asset cases? (FR-03-02 vs SQ-12)] | No | F-03 | Missing-person / pet / asset cases plus routed reports needing police attention (FR-03-02 EARS) |
-| 5 | [NEEDS CLARIFICATION: what is the yearly report volume? 2,000 is a team coverage assumption (about 1.8% of the iHanoi flow) and drives NPV (CashFlow_NPV!B10).] | No | F-01 | 2,000 reports per year (team coverage assumption, Sources S19) |
-| 6 *(added)* | [NEEDS CLARIFICATION: why do bottom-up (268 h) and function-point basis (443 h) differ by −39.5%, beyond the ±30% tolerance? Is the 3 h/FP parameter or an under-sized row the cause?] | No | all | Bottom-up retained as estimation basis (`Parameters` §9) |
-| 7 *(added)* | [NEEDS CLARIFICATION: is running cost 20% of build a year (model, 11.5M VND) or the bottom-up 16.8M VND? Get a hosting quote.] | No | F-05 | 20% of build; bottom-up would cut base NPV to about 16.0M VND |
+| 1 | Where does the 0.9 confidence threshold come from? | A team routing-policy parameter, versioned; exactly 0.90 takes the manual branch | D-09 | F-02 |
+| 2 | Is LGSP data read as a daily batch or in real time? | Daily versioned snapshot, at most 26 h old, only when the Could scope ships; absent or stale data goes to the reviewer | D-10 | F-02 |
+| 3 | Who reviews uncertain reports and is there a reviewer screen? | HPC_REVIEWER, assigned by HPC_OPERATOR; two screens (S-F02-01, S-F02-02) are included and costed in Release 1 | D-01, D-03 | F-02 |
+| 4 | Is police notified for every routed report or only for missing cases? | All missing cases; ordinary incidents only when `police_required` is set | D-14 | F-03 |
+| 5 | What is the yearly report volume? | 2,000 a year, the business-case scenario (about 1.8% of the iHanoi flow); it drives NPV (CashFlow_NPV!B10) and is not a capacity limit | A-20 | F-01 |
+| 6 | Why do bottom-up (268 h) and function-point (443 h) differ by −39.5%? | The bottom-up 268 base hours stay the sizing method (`Parameters` §9); the five screens are added to the release plan and the variance is recorded as an estimate limit | A-21 | all |
+| 7 | Is running cost 20% of build a year or the bottom-up 16.8M VND? | 20% of build (11.5M VND) in the base cash flow; the 16.8M VND bottom-up case is the sensitivity and cuts base NPV to about 16.0M VND | A-22 | F-05 |
 
-Three of the seven questions (#1–#3) are blocking and all three sit in F-02 (the AI routing feature, 38% of in-scope cost). Resolve them before the first F-02 sprint. Questions #6 and #7 were added in this write-up from the cost and cash-flow review; the workbook lists five.
-
-The activity diagrams ([activity-diagrams/activity-index.md](../activity/activity-index.md) §5) list 12 blocking questions in total, 9 in F-02, 1 in F-01 (AD-UC-05) and 2 in F-05 (AD-UC-16). Most important new one: FR-02-05 (Must) depends on the LGSP result of FR-02-04 (Could); decide what handles low-confidence reports if FR-02-04 is not built.
+FR-02-05 (Must) depends on the LGSP result of FR-02-04 (Could). When FR-02-04 is not built or its data is stale, the report goes to the reviewer queue (D-10, UC-17). Decisions 1 to 3 sit in F-02, the AI routing feature (38% of in-scope cost).
 
 ## 5. Risks to carry into DBIZ3
 

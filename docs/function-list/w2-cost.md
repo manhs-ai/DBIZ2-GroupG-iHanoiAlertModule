@@ -111,13 +111,13 @@ Always say which of the three you mean. Committed ≠ Expected ≠ Ceiling.
 |---|---|---|---|---|
 | Must share of in-scope effort | 76.7% | 57.9% | ≤ 60% | **PASS** |
 | Could share (contingency pool) | 4.6% | 17.1% | ≈ 20% | **PASS** |
-| In-scope effort vs capacity (p-h) | 256.6 | 237.4 | ≤ 240 | **PASS** |
+| In-scope effort vs capacity (p-h) | 256.6 (all 31 rows, Won't included) | 237.4 (in-scope rows only, after W4) | ≤ 240 | **PASS** (the verdict uses the After W4 value) |
 | Hidden technical work share | 29.2% | 29.2% | ≥ 10% | **PASS** |
 | L3 rows above hour ceiling | 0 | 0 | 0 | **PASS** |
 | Feature count | 5 | 5 | 3–6 | **PASS** |
 | Bottom-up vs function-point variance (§7) | −39.5% | −39.5% | within ±30% | **REVIEW** |
 
-Six of the seven checks pass; the variance check is REVIEW and is carried as open question #6 in [w5-handover.md](w5-handover.md). (The workbook's roll-up table lists only the first six.)
+Six of the seven checks pass; the variance check is REVIEW and is carried as decision 6 (A-21) in [w5-handover.md](w5-handover.md#4-decision-register-for-the-former-workbook-questions). (The workbook's roll-up table lists only the first six.)
 
 Before W4 the plan broke two limits (Must 76.7%, effort 256.6 p-h over the 240 capacity); the W4 priority changes fixed both without changing a single hour estimate. Headroom after W4 is thin: 2.6 person-hours (1.1%) of capacity.
 
@@ -144,3 +144,7 @@ Reading it: the two methods disagree by more than the tolerance, so the estimate
 - **Zero-FP work is expensive:** F-05 (all NC) is 18,360,000 VND in scope, 27% of in-scope cost, yet scores 0 function points.
 - **AI leverage:** FE rows cost 35% of base hours in AI-adjusted time, INT rows 100%; the integration rows therefore dominate and are scheduled first (see [w5-handover.md](w5-handover.md)).
 - **Check totals reconcile:** `Cost_per_Function` total 74,180,000 VND = `W2_Costing` total (check cell = 0). Won't cost excluded from scope: 5,160,000 VND.
+
+## 8. Addendum (06/12/2026)
+
+Nothing above is changed. The estimate for the OC-01/OC-02 approval and operator-queue adapters, which this file does not contain, and the meaning of the two Won't functions are in [W7](w7-deferred-scope-and-adapter-estimate.md). W7 uses the formula and parameters of section 1.
